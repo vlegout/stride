@@ -29,7 +29,7 @@
     "arktype": "^2.2.10",
     "axios": "^1.21.1",
     "chart.js": "^4.6.2",
-    "chartjs-plugin-zoom": "^3.0.1",
+    "chartjs-plugin-zoom": "^3.0.2",
     "framer-motion": "^14.14.0",
     "jszip": "^3.10.2",
     "konva": "^10.10.0",
