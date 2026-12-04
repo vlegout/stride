@@ -26,7 +26,7 @@ dev = [
     "types-pyyaml>=6.0.12.20261122",
     "types-boto3>=1.44.12",
     "ty>=0.0.112",
-    "hypothesis>=6.170.17",
+    "hypothesis>=6.170.22",
     "types-shapely>=2.2.0.20261122",
 ]
 
