@@ -71,7 +71,7 @@
     "chromatic": "^18.15.5",
     "jsdom": "^31.0.1",
     "nyc": "^18.0.0",
-    "playwright": "^1.65.1",
+    "playwright": "^1.65.2",
     "storybook": "^10.6.9",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
