@@ -48,7 +48,7 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
     "@chromatic-com/storybook": "^5.6.0",
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "^1.65.2",
     "@storybook/addon-docs": "^10.6.9",
     "@storybook/addon-vitest": "^10.6.9",
     "@storybook/react": "^10.6.9",
