@@ -76,7 +76,7 @@
     "react-docgen": "^8.0.4",
     "storybook": "^11.0.3",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0",
+    "vite": "^8.4.1",
     "vite-plugin-istanbul": "^9.0.1",
     "vitest": "^5.1.2",
     "vitest-browser-react": "^2.3.0"
