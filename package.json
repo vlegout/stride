@@ -38,7 +38,7 @@
     "mapbox-gl": "^3.36.0",
     "ol": "^10.11.0",
     "react": "^19.2.8",
-    "react-chartjs-2": "^5.3.1",
+    "react-chartjs-2": "^6.0.0",
     "react-dom": "^19.3.1",
     "react-konva": "^19.3.2",
     "react-leaflet": "^5.0.0",
