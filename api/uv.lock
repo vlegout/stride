@@ -102,7 +102,7 @@ dev = [
     { name = "pytest-cov", specifier = ">=7.0.0" },
     { name = "ruff", specifier = ">=0.17.6" },
     { name = "ty", specifier = ">=1.0.0" },
-    { name = "types-boto3", specifier = ">=1.44.15" },
+    { name = "types-boto3", specifier = ">=1.44.17" },
     { name = "types-pyyaml", specifier = ">=6.0.12.20261122" },
     { name = "types-shapely", specifier = ">=2.2.0.20261122" },
 ]
@@ -1502,15 +1502,15 @@ wheels = [
 
 [[package]]
 name = "types-boto3"
-version = "1.44.15"
+version = "1.44.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore-stubs" },
     { name = "types-s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ac/b6/e47b9c36bfe2c7f6edb2b0112477128b65b55d44c0eb51a7459795e5eb62/types_boto3-1.44.15.tar.gz", hash = "sha256:4685fddae7355225368d1ce833f7c811f65af0655956830228511196ac2cdbbd", size = 109011, upload-time = "2026-11-30T12:38:01.648Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/19/4d/46da4f2d3d9ce5cf2d49955686c680a0e40cf45a24175dabd13bf56a8c56/types_boto3-1.44.17.tar.gz", hash = "sha256:3ac648b575eb630cc8d6fd2f196a3912ae5de7af2d1223c0a9566f4965c8f35b", size = 109506, upload-time = "2026-12-01T21:09:45.962Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/ba/24/001d04731e0ee2660e729aed1ed62fec048379b363fb096c08ea4a6d644f/types_boto3-1.44.15-py3-none-any.whl", hash = "sha256:cff1e3af21eb3b7100e8841a8c4594b3327232cdf3e4ead5ea931fa7baa767f1", size = 73639, upload-time = "2026-11-30T12:37:57.115Z" },
+    { url = "https://files.pythonhosted.org/packages/b6/ce/ee040a3f9a15267475a906eca0a1dac7abf7819316e45736611e5c958fb9/types_boto3-1.44.17-py3-none-any.whl", hash = "sha256:668bd320ada5ce11b16ccb12a1845255efb046427373be42536b20d7e11ae7e5", size = 73904, upload-time = "2026-12-01T21:09:43.255Z" },
 ]
 
 [[package]]
