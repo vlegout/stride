@@ -27,7 +27,7 @@ dev = [
     "types-boto3>=1.44.18",
     "ty>=1.1.0",
     "hypothesis>=6.170.28",
-    "types-shapely>=2.2.0.20261122",
+    "types-shapely>=2.2.0.20261204",
 ]
 
 [build-system]
