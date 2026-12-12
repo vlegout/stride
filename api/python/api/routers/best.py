@@ -25,6 +25,7 @@ class CyclingDistance(StrEnum):
     one_hour = "60"
     two_hours = "120"
     four_hours = "240"
+    longest = "longest"
 
 
 class RunningDistance(StrEnum):
@@ -33,6 +34,7 @@ class RunningDistance(StrEnum):
     ten_km = "10"
     half_marathon = "21.098"
     full_marathon = "42.195"
+    longest = "longest"
 
 
 @router.get("/best/", response_model=BestPerformanceResponse)
@@ -63,10 +65,33 @@ def read_best_performances(
             raise HTTPException(
                 status_code=400, detail="Distance parameter not valid for running"
             )
+    else:
+        raise HTTPException(status_code=400, detail="Unsupported sport")
 
     performances = []
 
-    if sport == Sport.cycling:
+    if distance == CyclingDistance.longest or time == RunningDistance.longest:
+        query = """
+            SELECT a.*
+            FROM activity a
+            WHERE a.user_id = :user_id AND a.status = 'created'
+            AND a.sport = :sport AND a.total_distance > 0
+        """
+        params: dict[str, object] = {"user_id": user_id, "sport": sport.value}
+        if year is not None:
+            query += " AND EXTRACT(YEAR FROM to_timestamp(a.start_time)) = :year"
+            params["year"] = year
+
+        query += " ORDER BY a.total_distance DESC, a.start_time DESC, a.id LIMIT 10"
+        rows = session.execute(text(query).bindparams(**params)).all()  # ty: ignore[deprecated]
+        for row in rows:
+            activity = ActivityPublicWithoutTracepoints(**dict(row._mapping))
+            performances.append(
+                BestPerformanceItem(value=activity.total_distance, activity=activity)
+            )
+        parameter = "longest"
+
+    elif sport == Sport.cycling:
         assert distance is not None  # Validated above
 
         # Convert distance enum to timedelta (minutes)
@@ -90,7 +115,7 @@ def read_best_performances(
             WHERE a.user_id = :user_id AND a.status = 'created'
             AND pp.time = :target_time
         """
-        params: dict[str, object] = {"user_id": user_id, "target_time": target_time}
+        params = {"user_id": user_id, "target_time": target_time}
 
         if year is not None:
             query += " AND EXTRACT(YEAR FROM to_timestamp(a.start_time)) = :year"
@@ -109,7 +134,7 @@ def read_best_performances(
 
         parameter = distance.value
 
-    elif sport == Sport.running:
+    else:
         assert time is not None  # Validated above
 
         # Convert time enum to distance in meters

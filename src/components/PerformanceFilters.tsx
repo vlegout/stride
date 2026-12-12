@@ -27,6 +27,7 @@ const PerformanceFilters = ({
   onTimeChange,
   onYearChange,
 }: PerformanceFiltersProps) => {
+  const longest = { value: "longest", label: "Longest activities" };
   const cyclingDistances = [
     { value: "1", label: "1 minute" },
     { value: "5", label: "5 minutes" },
@@ -35,6 +36,7 @@ const PerformanceFilters = ({
     { value: "60", label: "1 hour" },
     { value: "120", label: "2 hours" },
     { value: "240", label: "4 hours" },
+    longest,
   ];
 
   const runningDistances = [
@@ -43,6 +45,7 @@ const PerformanceFilters = ({
     { value: "10", label: "10 km" },
     { value: "21.098", label: "Half Marathon" },
     { value: "42.195", label: "Marathon" },
+    longest,
   ];
 
   const currentYear = new Date().getFullYear();
@@ -110,7 +113,11 @@ const PerformanceFilters = ({
       </Grid>
 
       <Typography variant="h6" sx={{ textAlign: "center", mb: 2 }}>
-        Best {currentParameter} {sport === "cycling" ? "Power" : "Times"}
+        {currentParameter === longest.label
+          ? sport === "cycling"
+            ? "Longest rides"
+            : "Longest runs"
+          : `Best ${currentParameter} ${sport === "cycling" ? "Power" : "Times"}`}
       </Typography>
     </Box>
   );

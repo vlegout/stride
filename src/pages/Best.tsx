@@ -42,6 +42,7 @@ const Best = () => {
       ),
   });
 
+  const longest = (sport === "cycling" ? selectedDistance : selectedTime) === "longest";
   const columns: Column[] = [
     {
       id: "rank",
@@ -51,7 +52,7 @@ const Best = () => {
     },
     {
       id: "value",
-      label: sport === "cycling" ? "Power (W)" : "Time",
+      label: longest ? "Distance" : sport === "cycling" ? "Power (W)" : "Time",
       width: "20%",
       align: "center" as const,
     },
@@ -72,8 +73,8 @@ const Best = () => {
       align: "center" as const,
     },
     {
-      id: "activity_distance",
-      label: "Distance",
+      id: "activity_detail",
+      label: longest ? "Duration" : "Distance",
       width: "15%",
       align: "center" as const,
     },
@@ -105,10 +106,16 @@ const Best = () => {
               data?.performances.map((performance, index) => ({
                 id: performance.activity.id,
                 rank: index + 1,
-                value: sport === "cycling" ? `${Math.round(performance.value)} W` : formatDuration(performance.value),
+                value: longest
+                  ? formatDistance(performance.value)
+                  : sport === "cycling"
+                    ? `${Math.round(performance.value)} W`
+                    : formatDuration(performance.value),
                 activity_title: performance.activity.title,
                 activity_date: new Date(performance.activity.start_time * 1000).toLocaleDateString(),
-                activity_distance: formatDistance(performance.activity.total_distance),
+                activity_detail: longest
+                  ? formatDuration(performance.activity.total_timer_time)
+                  : formatDistance(performance.activity.total_distance),
               })) || [];
 
             return (
