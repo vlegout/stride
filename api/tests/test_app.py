@@ -25,7 +25,8 @@ from api.model import (
 )
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from sqlmodel import Session
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine
 
 
 class TestApp(unittest.TestCase):
@@ -944,6 +945,48 @@ class TestReadProfile(_AuthenticatedTestCase):
 
 class TestBestPerformances(_AuthenticatedTestCase):
     """Test GET /best/ endpoint logic."""
+
+    def test_longest_activities_ranked_by_distance(self):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as session:
+            app.dependency_overrides[get_session] = lambda: session
+            for sport, param, scale in (
+                ("running", "time", 1000),
+                ("cycling", "distance", 5000),
+            ):
+                with self.subTest(sport=sport):
+                    for i in range(1, 12):
+                        session.add(
+                            _make_activity(
+                                sport=sport, total_distance=i * scale, avg_speed=12 - i
+                            )
+                        )
+                    session.add(
+                        _make_activity(
+                            sport=sport, total_distance=90000, user_id="other"
+                        )
+                    )
+                    session.add(
+                        _make_activity(
+                            sport=sport, total_distance=80000, status="deleted"
+                        )
+                    )
+                    session.commit()
+                    response = self.client.get(
+                        f"/best/?sport={sport}&{param}=longest",
+                        headers=self.auth_headers,
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    data = response.json()
+                    self.assertEqual(data["parameter"], "longest")
+                    self.assertEqual(
+                        [item["value"] for item in data["performances"]],
+                        [i * scale for i in range(11, 1, -1)],
+                    )
 
     def test_cycling_requires_distance(self):
         response = self.client.get("/best/?sport=cycling", headers=self.auth_headers)
