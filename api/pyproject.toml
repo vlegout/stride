@@ -24,9 +24,9 @@ dev = [
     "pytest-cov>=7.0.0",
     "ruff>=0.17.6",
     "types-pyyaml>=6.0.12.20261122",
-    "types-boto3>=1.44.18",
-    "ty>=1.1.0",
-    "hypothesis>=6.170.28",
+    "types-boto3>=1.44.19",
+    "ty>=1.2.0",
+    "hypothesis>=6.170.32",
     "types-shapely>=2.2.0.20261204",
 ]
 
