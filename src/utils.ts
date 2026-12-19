@@ -3,6 +3,7 @@ import type { Sport, TracePoint } from "./types";
 
 export interface ProcessedChartData {
   labels: number[];
+  xUnit?: "km" | "min";
   speedData: number[];
   hrData: number[];
   altitudeData: number[];
@@ -63,9 +64,13 @@ export function isTokenValid(token: string | null, tokenExpiry: number | null): 
 
 export const processTracePointData = (tracePoints: TracePoint[]): ProcessedChartData => {
   const safeTracePoints = tracePoints ?? [];
+  const labels = safeTracePoints.map((point) => (point?.distance ?? 0) / 1000);
+  const useTime = labels.length > 1 && labels.every((distance) => distance === labels[0]);
+  const start = useTime ? Date.parse(safeTracePoints[0].timestamp) : 0;
 
   return {
-    labels: safeTracePoints.map((point: TracePoint) => (point?.distance ?? 0) / 1000),
+    labels: useTime ? safeTracePoints.map((point) => (Date.parse(point.timestamp) - start) / 60000) : labels,
+    ...(useTime && { xUnit: "min" }),
     speedData: safeTracePoints.map((point: TracePoint) => point?.speed ?? 0),
     hrData: safeTracePoints.map((point: TracePoint) => point?.heart_rate ?? 0),
     altitudeData: safeTracePoints.map((point: TracePoint) => {

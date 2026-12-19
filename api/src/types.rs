@@ -50,8 +50,8 @@ pub struct Lap {
 
 #[derive(pyo3::IntoPyObject)]
 pub struct Point {
-    pub lat: f32,
-    pub lon: f32,
+    pub lat: Option<f32>,
+    pub lon: Option<f32>,
     pub timestamp: u32,
     pub distance: u32,
     pub heart_rate: u8,
@@ -82,8 +82,8 @@ pub struct Activity {
     pub np_power: Option<u16>,
     pub total_calories: Option<u16>,
     pub total_training_effect: Option<u8>,
-    pub training_stress_score: Option<u16>,
-    pub intensity_factor: Option<u16>,
+    pub training_stress_score: Option<f64>,
+    pub intensity_factor: Option<f64>,
     pub avg_temperature: Option<i8>,
     pub max_temperature: Option<i8>,
     pub min_temperature: Option<i8>,

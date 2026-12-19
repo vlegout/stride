@@ -18,6 +18,7 @@ import EditActivityModal from "./EditActivityModal";
 import MapComponent from "./Map";
 import MapMapbox from "./MapMapbox";
 import MapOLComponent from "./MapOL";
+import type { MapComponentProps } from "./MapTypes";
 import { PageHeader, StatsCard } from "./ui";
 
 interface ActivityBoxProps {
@@ -76,7 +77,17 @@ const ActivityBox = ({ activity, isDetailed = false }: ActivityBoxProps) => {
     </Box>
   );
 
-  const hasMap = mapPoints.length >= 2 && activity.sport !== "swimming";
+  const { lat, lon, delta_lat, delta_lon } = activity;
+  const bounds: MapComponentProps["bounds"] | null =
+    lat != null && lon != null && delta_lat != null && delta_lon != null
+      ? [
+          [lat - delta_lat, lon - delta_lon],
+          [lat + delta_lat, lon + delta_lon],
+        ]
+      : null;
+  const hasMap = bounds && mapPoints.length >= 2 && activity.sport !== "swimming";
+  const ActivityMap =
+    mapProvider === "leaflet" ? MapComponent : mapProvider === "openlayers" ? MapOLComponent : MapMapbox;
 
   return (
     <Grid container spacing={isMobile ? 1 : 2} sx={{ marginBottom: isMobile ? "16px" : "20px" }}>
@@ -212,31 +223,7 @@ const ActivityBox = ({ activity, isDetailed = false }: ActivityBoxProps) => {
       </Grid>
       {hasMap && (
         <Grid size={{ xs: 12, md: 6 }} sx={{ minHeight: isMobile ? "250px" : "auto" }}>
-          {mapProvider === "leaflet" ? (
-            <MapComponent
-              bounds={[
-                [activity.lat - activity.delta_lat, activity.lon - activity.delta_lon],
-                [activity.lat + activity.delta_lat, activity.lon + activity.delta_lon],
-              ]}
-              points={mapPoints}
-            />
-          ) : mapProvider === "openlayers" ? (
-            <MapOLComponent
-              bounds={[
-                [activity.lat - activity.delta_lat, activity.lon - activity.delta_lon],
-                [activity.lat + activity.delta_lat, activity.lon + activity.delta_lon],
-              ]}
-              points={mapPoints}
-            />
-          ) : (
-            <MapMapbox
-              bounds={[
-                [activity.lat - activity.delta_lat, activity.lon - activity.delta_lon],
-                [activity.lat + activity.delta_lat, activity.lon + activity.delta_lon],
-              ]}
-              points={mapPoints}
-            />
-          )}
+          <ActivityMap bounds={bounds} points={mapPoints} />
         </Grid>
       )}
       {isDetailed && (

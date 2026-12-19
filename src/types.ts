@@ -70,8 +70,8 @@ export const Lap = type({
 export type Lap = typeof Lap.infer;
 
 export const TracePoint = type({
-  lat: "number?",
-  lon: "number?",
+  "lat?": "number | null",
+  "lon?": "number | null",
   timestamp: "string",
   distance: "number",
   heart_rate: "number",
@@ -128,10 +128,10 @@ export const Activity = type({
   pool_length: "number | null",
   num_lengths: "number | null",
 
-  lat: "number",
-  lon: "number",
-  delta_lat: "number",
-  delta_lon: "number",
+  lat: "number | null",
+  lon: "number | null",
+  delta_lat: "number | null",
+  delta_lon: "number | null",
   city: "string | null",
   country: "string | null",
 

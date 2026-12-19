@@ -101,8 +101,8 @@ fn get_fit(file_name: &str) -> FitStruct {
                 }
                 MessageType::Record => {
                     let mut point = Point {
-                        lat: 0.0,
-                        lon: 0.0,
+                        lat: None,
+                        lon: None,
                         timestamp: 0,
                         distance: 0,
                         heart_rate: 0,
@@ -116,13 +116,10 @@ fn get_fit(file_name: &str) -> FitStruct {
                     for value in &msg.data.values {
                         match value.field_num {
                             0 => {
-                                point.lat = extract_f32(&value.value);
-                                if point.lat == 180.0 {
-                                    point.lat = 0.0;
-                                }
+                                point.lat = Some(extract_f32(&value.value));
                             }
                             1 => {
-                                point.lon = extract_f32(&value.value);
+                                point.lon = Some(extract_f32(&value.value));
                             }
                             3 => {
                                 point.heart_rate = extract_u8(&value.value);
@@ -162,8 +159,13 @@ fn get_fit(file_name: &str) -> FitStruct {
                         }
                     }
 
-                    if point.lat == 0.0 {
-                        continue;
+                    // A missing GPS fix does not invalidate the sensor readings.
+                    if !matches!((point.lat, point.lon), (Some(lat), Some(lon))
+                        if (-90.0..=90.0).contains(&lat) && (-180.0..180.0).contains(&lon)
+                            && (lat != 0.0 || lon != 0.0))
+                    {
+                        point.lat = None;
+                        point.lon = None;
                     }
 
                     fit.data_points.push(point);
@@ -279,7 +281,7 @@ fn get_fit(file_name: &str) -> FitStruct {
                                 fit.activity.training_stress_score = if raw_tss == u16::MAX {
                                     None
                                 } else {
-                                    Some(raw_tss)
+                                    Some(f64::from(raw_tss) / 10.0)
                                 };
                             }
                             36 => {
@@ -287,7 +289,7 @@ fn get_fit(file_name: &str) -> FitStruct {
                                 fit.activity.intensity_factor = if raw_if == u16::MAX {
                                     None
                                 } else {
-                                    Some(raw_if)
+                                    Some(f64::from(raw_if) / 1000.0)
                                 };
                             }
                             44 => {
