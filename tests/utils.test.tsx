@@ -252,6 +252,15 @@ describe("utils", () => {
       });
     });
 
+    it("plots sensor readings by elapsed minutes when distance stays fixed", () => {
+      const sample = { ...mockTracePoint, lat: null, lon: null, distance: 0 };
+      const result = processTracePointData([sample, { ...sample, timestamp: "2024-01-01T10:01:30Z", heart_rate: 158 }]);
+
+      expect(result.labels).toEqual([0, 1.5]);
+      expect(result.xUnit).toBe("min");
+      expect(result.hrData).toEqual([150, 158]);
+    });
+
     it("should handle trace points with null/undefined values", () => {
       const tracePointsWithNulls = [
         {

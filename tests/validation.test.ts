@@ -144,6 +144,30 @@ describe("validation", () => {
       expect(result).toEqual(validActivity);
     });
 
+    it("accepts indoor workouts with sensor readings and no map coordinates", () => {
+      const indoor = {
+        ...validActivity,
+        lat: null,
+        lon: null,
+        delta_lat: null,
+        delta_lon: null,
+        tracepoints: [
+          {
+            lat: null,
+            lon: null,
+            timestamp: "2024-01-01T10:00:00Z",
+            heart_rate: 132,
+            speed: 0,
+            distance: 0,
+            cadence: null,
+            power: 150,
+            temperature: null,
+          },
+        ],
+      };
+      expect(Activity(indoor)).toEqual(indoor);
+    });
+
     it("should reject activity with invalid sport", () => {
       const result = Activity({ ...validActivity, sport: "invalid" });
       expect(result instanceof type.errors).toBe(true);

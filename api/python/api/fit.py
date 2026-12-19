@@ -113,13 +113,7 @@ def get_activity_from_fit(
     laps = [Lap(**lap.model_dump()) for lap in laps_create]
     tracepoints = [Tracepoint(**point.model_dump()) for point in tracepoints_create]
 
-    activity.lat, activity.lon = get_lat_lon(tracepoints)
-
-    if len(tracepoints) > 0:
-        activity.city, activity.subdivision, activity.country = get_activity_location(
-            session, tracepoints[0].lat, tracepoints[0].lon
-        )
-
+    center_lat, center_lon = get_lat_lon(tracepoints)
     values = []
     max_distance = 1.0
     for dp in tracepoints:
@@ -128,14 +122,23 @@ def get_activity_from_fit(
             dp.speed = sum(values) / len(values)
             values.pop(0)
 
+        if dp.lat is None or dp.lon is None:
+            continue
+        if activity.lat is None:
+            activity.lat, activity.lon = center_lat, center_lon
+            activity.city, activity.subdivision, activity.country = (
+                get_activity_location(session, dp.lat, dp.lon)
+            )
+
         distance = (
-            math.sqrt((dp.lat - activity.lat) ** 2 + (dp.lon - activity.lon) ** 2)
+            math.sqrt((dp.lat - center_lat) ** 2 + (dp.lon - center_lon) ** 2)
             * METERS_PER_DEGREE
         )
         max_distance = max(max_distance, distance)
 
-    activity.delta_lat, activity.delta_lon = get_delta_lat_lon(
-        activity.lat, max_distance
-    )
+    if activity.lat is not None:
+        activity.delta_lat, activity.delta_lon = get_delta_lat_lon(
+            activity.lat, max_distance
+        )
 
     return activity, laps, tracepoints

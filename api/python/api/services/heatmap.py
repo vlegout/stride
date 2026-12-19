@@ -124,10 +124,14 @@ class HeatmapService:
     def _simplify_tracepoints(
         self, tracepoints: Sequence[Tracepoint]
     ) -> list[list[float]]:
-        if len(tracepoints) < 2:
-            return [[tp.lat, tp.lon] for tp in tracepoints]
+        coords = [
+            (tp.lon, tp.lat)
+            for tp in tracepoints
+            if tp.lat is not None and tp.lon is not None
+        ]
+        if len(coords) < 2:
+            return [[lat, lon] for lon, lat in coords]
 
-        coords = [(tp.lon, tp.lat) for tp in tracepoints]
         line = LineString(coords)
         simplified = line.simplify(SIMPLIFICATION_TOLERANCE, preserve_topology=False)
 

@@ -158,6 +158,16 @@ def test_update_activity_location_success(session, location_service):
         speed=0,
     )
     session.add(tracepoint)
+    session.add(
+        Tracepoint(
+            id=uuid.uuid4(),
+            activity_id=activity_id,
+            timestamp=tracepoint.timestamp - datetime.timedelta(seconds=1),
+            distance=0,
+            heart_rate=120,
+            speed=0,
+        )
+    )
     session.commit()
 
     mock_response = Mock()
@@ -168,9 +178,10 @@ def test_update_activity_location_success(session, location_service):
     }
     mock_response.raise_for_status = Mock()
 
-    with patch("httpx.get", return_value=mock_response):
+    with patch("httpx.get", return_value=mock_response) as get:
         updated = location_service.update_activity_location(activity)
 
+    assert "latitude=37.7749&longitude=-122.4194" in get.call_args.args[0]
     assert updated is True
     assert activity.city == "San Francisco"
     assert activity.subdivision == "California"

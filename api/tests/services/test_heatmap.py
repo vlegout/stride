@@ -324,6 +324,18 @@ class TestHeatmapService:
         assert result.activity_count == 2
         assert len(result.polylines) == 1
 
+    def test_simplify_tracepoints_skips_missing_positions(
+        self, service, sample_tracepoints
+    ):
+        first, missing, last = sample_tracepoints[:3]
+        missing.lat = missing.lon = None
+
+        assert service._simplify_tracepoints([missing]) == []
+        assert service._simplify_tracepoints([first, missing, last]) == [
+            [first.lat, first.lon],
+            [last.lat, last.lon],
+        ]
+
     def test_simplify_tracepoints_single_point(self, service):
         tracepoint = Tracepoint(
             id=uuid.uuid4(),

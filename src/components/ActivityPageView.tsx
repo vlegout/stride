@@ -50,7 +50,7 @@ const ActivityPageView = ({ data }: ActivityPageViewProps) => {
         </SectionContainer>
       )}
 
-      {zonesData && data.sport !== "swimming" && (
+      {zonesData && (
         <Box sx={{ width: "100%", px: 2 }}>
           <Grid container spacing={2} sx={{ justifyContent: "center", maxWidth: "1200px", margin: "0 auto" }}>
             {zonesData.heartRate && zonesData.heartRate.length > 0 && (

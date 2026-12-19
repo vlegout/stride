@@ -69,11 +69,19 @@ class LocationService:
 
         first_tracepoint = self.session.exec(
             select(Tracepoint)
-            .where(Tracepoint.activity_id == activity.id)
+            .where(
+                Tracepoint.activity_id == activity.id,
+                col(Tracepoint.lat).isnot(None),
+                col(Tracepoint.lon).isnot(None),
+            )
             .order_by(col(Tracepoint.timestamp))
         ).first()
 
-        if first_tracepoint is None:
+        if (
+            first_tracepoint is None
+            or first_tracepoint.lat is None
+            or first_tracepoint.lon is None
+        ):
             return False
 
         city, subdivision, country = self.get_or_fetch_location(

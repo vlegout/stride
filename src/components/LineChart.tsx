@@ -17,6 +17,7 @@ interface LineChartProps {
   data: number[];
   title?: string;
   xAxisLabel?: string;
+  xUnit?: string;
   yAxisLabel?: string;
   unit?: string;
 }
@@ -46,7 +47,7 @@ const crosshairPlugin: Plugin<"line"> = {
   },
 };
 
-const LineChart = ({ labels, data, title, xAxisLabel, yAxisLabel, unit }: LineChartProps) => {
+const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, unit }: LineChartProps) => {
   const chartRef = useRef<Chart<"line">>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
@@ -164,7 +165,7 @@ const LineChart = ({ labels, data, title, xAxisLabel, yAxisLabel, unit }: LineCh
             if (items.length > 0) {
               const x = items[0].parsed.x;
               if (x === null) return "";
-              return `${x.toFixed(2)} km`;
+              return `${x.toFixed(2)} ${xUnit}`;
             }
             return "";
           },

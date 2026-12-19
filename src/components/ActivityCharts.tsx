@@ -7,85 +7,45 @@ interface ActivityChartsProps {
 }
 
 const ActivityCharts = ({ chartData }: ActivityChartsProps) => {
-  const { labels, speedData, hrData, altitudeData, cadenceData, powerData, temperatureData } = chartData;
+  const { labels, xUnit = "km", speedData, hrData, altitudeData, cadenceData, powerData, temperatureData } = chartData;
+
+  const xAxis = { labels, xUnit, xAxisLabel: xUnit === "min" ? "Elapsed time (min)" : "Distance (km)" };
 
   return (
     <>
       {hasValidData(speedData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={speedData}
-            title="Speed"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Speed (km/h)"
-            unit="km/h"
-          />
+          <LineChart {...xAxis} data={speedData} title="Speed" yAxisLabel="Speed (km/h)" unit="km/h" />
         </SectionContainer>
       )}
 
       {hasValidData(hrData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={hrData}
-            title="Heart Rate"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Heart Rate (bpm)"
-            unit="bpm"
-          />
+          <LineChart {...xAxis} data={hrData} title="Heart Rate" yAxisLabel="Heart Rate (bpm)" unit="bpm" />
         </SectionContainer>
       )}
 
       {hasValidData(altitudeData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={altitudeData}
-            title="Altitude"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Altitude (m)"
-            unit="m"
-          />
+          <LineChart {...xAxis} data={altitudeData} title="Altitude" yAxisLabel="Altitude (m)" unit="m" />
         </SectionContainer>
       )}
 
       {hasValidData(cadenceData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={cadenceData}
-            title="Cadence"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Cadence (rpm)"
-            unit="rpm"
-          />
+          <LineChart {...xAxis} data={cadenceData} title="Cadence" yAxisLabel="Cadence (rpm)" unit="rpm" />
         </SectionContainer>
       )}
 
       {hasValidData(powerData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={powerData}
-            title="Power"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Power (W)"
-            unit="W"
-          />
+          <LineChart {...xAxis} data={powerData} title="Power" yAxisLabel="Power (W)" unit="W" />
         </SectionContainer>
       )}
 
       {hasValidData(temperatureData) && (
         <SectionContainer spacing="compact">
-          <LineChart
-            labels={labels}
-            data={temperatureData}
-            title="Temperature"
-            xAxisLabel="Distance (km)"
-            yAxisLabel="Temperature (°C)"
-            unit="°C"
-          />
+          <LineChart {...xAxis} data={temperatureData} title="Temperature" yAxisLabel="Temperature (°C)" unit="°C" />
         </SectionContainer>
       )}
     </>

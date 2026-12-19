@@ -50,8 +50,8 @@ pub struct Lap {
 
 #[derive(pyo3::IntoPyObject)]
 pub struct Point {
-    pub lat: f32,
-    pub lon: f32,
+    pub lat: Option<f32>,
+    pub lon: Option<f32>,
     pub timestamp: u32,
     pub distance: u32,
     pub heart_rate: u8,

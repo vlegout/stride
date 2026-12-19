@@ -257,8 +257,8 @@ class NotificationPublic(NotificationBase):
 class TracepointBase(SQLModel):
     id: uuid.UUID = Field(primary_key=True)
     activity_id: uuid.UUID = Field(foreign_key="activity.id")
-    lat: float
-    lon: float
+    lat: float | None = None
+    lon: float | None = None
     timestamp: datetime.datetime
     distance: float
     heart_rate: int | None

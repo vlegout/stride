@@ -106,19 +106,21 @@ MAX_TRACEPOINTS_FOR_RESPONSE = 500
 
 def get_lat_lon(points: list[Tracepoint]) -> tuple[float, float]:
     x = y = z = 0.0
-
-    if len(points) == 0:
-        return 0.0, 0.0
+    total = 0
 
     for point in points:
-        lon = math.radians(float(point.lon))
-        lat = math.radians(float(point.lat))
+        if point.lat is None or point.lon is None:
+            continue
+        total += 1
+        lon = math.radians(point.lon)
+        lat = math.radians(point.lat)
 
         x += math.cos(lon) * math.cos(lat)
         y += math.cos(lon) * math.sin(lat)
         z += math.sin(lon)
 
-    total = len(points)
+    if not total:
+        return 0.0, 0.0
 
     x = x / total
     y = y / total

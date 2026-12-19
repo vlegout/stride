@@ -1,4 +1,5 @@
 import uuid
+from pathlib import Path
 
 import pytest
 from api.model import Activity, SQLModel, User, Zone
@@ -94,6 +95,32 @@ def test_update_ftps_no_activities(session, bulk_service):
     assert result.processed_count == 0
     assert result.skipped_count == 0
     assert result.total_count == 0
+
+
+def test_recompute_swim_restores_sensor_data_and_clears_old_bounds(
+    session, bulk_service, test_user
+):
+    fit_dir = Path(__file__).parents[1] / "data"
+    activity, _, _ = bulk_service.fit_file_service.read_fit_file(
+        str(fit_dir / "swim.fit")
+    )
+    activity.user_id = test_user.id
+    activity.lat = activity.lon = 0.0
+    activity.delta_lat = activity.delta_lon = 0.001
+    session.add(activity)
+    bulk_service.zone_service.create_default_zones(test_user.id)
+    session.commit()
+
+    result = bulk_service.recompute_activities(
+        fit_dir=str(fit_dir), download_from_s3=False
+    )
+
+    assert result.processed_count == 1
+    assert activity.lat is None and activity.lon is None
+    assert activity.delta_lat is None and activity.delta_lon is None
+    assert activity.tracepoints
+    assert all(p.lat is None and p.lon is None for p in activity.tracepoints)
+    assert activity.zone_heart_rates
 
 
 def test_recompute_activities_invalid_user_email(session, bulk_service):
