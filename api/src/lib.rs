@@ -279,7 +279,7 @@ fn get_fit(file_name: &str) -> FitStruct {
                                 fit.activity.training_stress_score = if raw_tss == u16::MAX {
                                     None
                                 } else {
-                                    Some(raw_tss)
+                                    Some(f64::from(raw_tss) / 10.0)
                                 };
                             }
                             36 => {
@@ -287,7 +287,7 @@ fn get_fit(file_name: &str) -> FitStruct {
                                 fit.activity.intensity_factor = if raw_if == u16::MAX {
                                     None
                                 } else {
-                                    Some(raw_if)
+                                    Some(f64::from(raw_if) / 1000.0)
                                 };
                             }
                             44 => {
