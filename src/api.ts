@@ -194,13 +194,13 @@ export async function fetchWeeks(offset = 0, limit = 5): Promise<WeeksResponse> 
   return validateResponse(data, WeeksResponseValidator, "fetchWeeks");
 }
 
-export async function fetchFitnessScores(): Promise<FitnessScoresResponse> {
-  const data = await apiCall("/fitness/scores/");
+export async function fetchFitnessScores(zone?: string): Promise<FitnessScoresResponse> {
+  const data = await apiCall(`/fitness/scores/${zone ? `?week_zone=${encodeURIComponent(zone)}` : ""}`);
   return validateResponse(data, FitnessScoresResponseValidator, "fetchFitnessScores");
 }
 
-export async function fetchFitnessZones(): Promise<FitnessZonesResponse> {
-  const data = await apiCall("/fitness/zones/");
+export async function fetchFitnessZones(zone?: string): Promise<FitnessZonesResponse> {
+  const data = await apiCall(`/fitness/zones/${zone ? `?week_zone=${encodeURIComponent(zone)}` : ""}`);
   return validateResponse(data, FitnessZonesResponseValidator, "fetchFitnessZones");
 }
 

@@ -469,6 +469,17 @@ describe("API", () => {
     });
   });
 
+  it("requests scores and zones in the same local time zone", async () => {
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: createMockFitnessScoresResponse() })
+      .mockResolvedValueOnce({ data: createMockFitnessZonesResponse() });
+    await api.fetchFitnessScores("Europe/Paris");
+    await api.fetchFitnessZones("Europe/Paris");
+    for (const resource of ["scores", "zones"]) {
+      expect(mockedAxios.get).toHaveBeenCalledWith(`/fitness/${resource}/?week_zone=Europe%2FParis`, expect.anything());
+    }
+  });
+
   describe("fetchFitnessZones", () => {
     it("should fetch fitness zones data", async () => {
       const mockZones = createMockFitnessZonesResponse();

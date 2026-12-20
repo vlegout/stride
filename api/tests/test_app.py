@@ -600,9 +600,11 @@ class TestActivityLog(_AuthenticatedTestCase):
         session = Session(engine)
         self.addCleanup(session.close)
         app.dependency_overrides[get_session] = lambda: session
-        self.start = int(
-            datetime.datetime(2025, 1, 5, 23, tzinfo=datetime.UTC).timestamp()
+        january = datetime.datetime(
+            datetime.datetime.now(datetime.UTC).year - 1, 1, 1, tzinfo=datetime.UTC
         )
+        self.monday = january + datetime.timedelta(days=(-january.weekday()) % 7)
+        self.start = int((self.monday - datetime.timedelta(hours=1)).timestamp())
         run = _make_activity(
             start_time=self.start,
             description="Steady 80% effort",
@@ -693,6 +695,26 @@ class TestActivityLog(_AuthenticatedTestCase):
         self.assertEqual(self.log(q="test run", end=self.start)["totals"]["count"], 1)
         self.assertEqual(self.log(q="_")["totals"]["count"], 0)
         self.assertEqual(self.log(q="steady", max_tss=44)["activities"], [])
+
+    def test_fitness_uses_the_same_local_weeks_as_the_log(self):
+        for zone, distance in [("Europe/Paris", 6), ("UTC", 0)]:
+            response = self.client.get(
+                "/fitness/scores/",
+                params={"week_zone": zone},
+                headers=self.auth_headers,
+            )
+            self.assertEqual(response.status_code, 200)
+            weeks = {
+                w["week_start"]: w["distance"]
+                for w in response.json()["weekly_running"]
+            }
+            self.assertEqual(weeks[self.monday.date().isoformat()], distance)
+
+        for resource in ("scores", "zones"):
+            response = self.client.get(
+                f"/fitness/{resource}/?week_zone=Invalid", headers=self.auth_headers
+            )
+            self.assertEqual(response.status_code, 422)
 
     def test_week_pages_use_local_monday(self):
         data = self.log(week_zone="Europe/Paris", limit=1)
@@ -1554,7 +1576,9 @@ class TestReadFitness(_AuthenticatedTestCase):
 
         response = self.client.get("/fitness/scores/", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
-        mock_fitness.assert_called_once_with(self.mock_session, self.test_user_id)
+        mock_fitness.assert_called_once_with(
+            self.mock_session, self.test_user_id, tz=None
+        )
 
 
 class TestReadFitnessZones(_AuthenticatedTestCase):
@@ -1567,7 +1591,9 @@ class TestReadFitnessZones(_AuthenticatedTestCase):
         response = self.client.get("/fitness/zones/", headers=self.auth_headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"weekly_zones": []})
-        mock_zones.assert_called_once_with(self.mock_session, self.test_user_id)
+        mock_zones.assert_called_once_with(
+            self.mock_session, self.test_user_id, tz=None
+        )
 
 
 class TestReadFitnessFtp(_AuthenticatedTestCase):

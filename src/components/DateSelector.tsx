@@ -1,49 +1,53 @@
 import { Box, ToggleButton, ToggleButtonGroup } from "@mui/material";
 
-export type DateRangeOption = "30d" | "90d" | "6m" | "1y" | "2y" | "5y";
+export const ranges = {
+  "30d": "30 days",
+  "90d": "90 days",
+  "6m": "6 months",
+  "1y": "1 year",
+  "2y": "2 years",
+  "5y": "5 years",
+};
+export type DateRangeOption = keyof typeof ranges;
 
 interface DateSelectorProps {
   selectedRange: DateRangeOption;
   onChange: (range: DateRangeOption) => void;
 }
 
-const DateSelector = ({ selectedRange, onChange }: DateSelectorProps) => {
-  const handleChange = (_event: React.MouseEvent<HTMLElement>, newRange: DateRangeOption) => {
-    if (newRange !== null) {
-      onChange(newRange);
-    }
-  };
-
+export default function DateSelector({ selectedRange, onChange }: DateSelectorProps) {
   return (
-    <Box sx={{ display: "flex", justifyContent: "center", mb: 3 }}>
-      <ToggleButtonGroup
-        value={selectedRange}
-        exclusive
-        onChange={handleChange}
-        aria-label="date range selector"
-        size="small"
-      >
-        <ToggleButton value="30d" aria-label="30 days">
-          30 days
+    <ToggleButtonGroup
+      exclusive
+      size="small"
+      value={selectedRange}
+      aria-label="Date range"
+      onChange={(_, range: DateRangeOption | null) => {
+        if (range) onChange(range);
+      }}
+      sx={{
+        background: "white",
+        width: { xs: "100%", sm: "auto" },
+        "& button": {
+          flex: { xs: 1, sm: "none" },
+          minHeight: 40,
+          px: { xs: 0.5, sm: 1.5 },
+          textTransform: "none",
+          fontSize: 13,
+        },
+        "& button.Mui-selected": { color: "#993906", bgcolor: "#ffede3" },
+      }}
+    >
+      {Object.entries(ranges).map(([key, label]) => (
+        <ToggleButton key={key} value={key} aria-label={label}>
+          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+            {label}
+          </Box>
+          <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+            {key.toUpperCase()}
+          </Box>
         </ToggleButton>
-        <ToggleButton value="90d" aria-label="90 days">
-          90 days
-        </ToggleButton>
-        <ToggleButton value="6m" aria-label="6 months">
-          6 months
-        </ToggleButton>
-        <ToggleButton value="1y" aria-label="1 year">
-          1 year
-        </ToggleButton>
-        <ToggleButton value="2y" aria-label="2 years">
-          2 years
-        </ToggleButton>
-        <ToggleButton value="5y" aria-label="5 years">
-          5 years
-        </ToggleButton>
-      </ToggleButtonGroup>
-    </Box>
+      ))}
+    </ToggleButtonGroup>
   );
-};
-
-export default DateSelector;
+}

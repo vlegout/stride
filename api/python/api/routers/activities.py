@@ -2,7 +2,7 @@ import datetime
 import os
 import tempfile
 import uuid
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import (
     APIRouter,
@@ -25,6 +25,7 @@ from api.dependencies import (
     get_activity_service_dependency,
     get_current_user_id,
     get_session,
+    get_week_timezone,
 )
 from api.model import (
     Activity,
@@ -79,12 +80,12 @@ def _totals(session: Session, query: SelectOfScalar[Activity]) -> ActivityTotals
 
 
 def _week_page(
-    session: Session, query: SelectOfScalar[Activity], zone: str, page: int, limit: int
+    session: Session,
+    query: SelectOfScalar[Activity],
+    tz: ZoneInfo,
+    page: int,
+    limit: int,
 ) -> tuple[SelectOfScalar[Activity], int]:
-    try:
-        tz = ZoneInfo(zone)
-    except ValueError, ZoneInfoNotFoundError:
-        raise HTTPException(422, "Invalid week timezone") from None
     # Page by non-empty local weeks, projecting only timestamps for the index.
     times = query.subquery().c.start_time
     weeks = sorted(
@@ -151,9 +152,7 @@ def read_activities(
     training: bool = Query(False, description="Exclude races"),
     summary: bool = Query(False),
     preview: bool = Query(False),
-    week_zone: str | None = Query(
-        None, description="Page by weeks in this IANA timezone"
-    ),
+    week_zone: ZoneInfo | None = Depends(get_week_timezone),
     page: int = Query(default=1, ge=1),
     order: str = Query(default="desc", pattern="^(asc|desc)$"),
     order_by: str = Query(

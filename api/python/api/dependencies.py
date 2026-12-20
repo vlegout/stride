@@ -1,3 +1,5 @@
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 from sqlmodel import Session
@@ -12,6 +14,15 @@ from api.services import (
 from api.services.activity import ActivityService
 from api.services.heatmap import HeatmapService
 from api.services.profile import ProfileService
+
+
+def get_week_timezone(week_zone: str | None = None) -> ZoneInfo | None:
+    if week_zone is None:
+        return None
+    try:
+        return ZoneInfo(week_zone)
+    except ValueError, ZoneInfoNotFoundError:
+        raise HTTPException(422, "Invalid week timezone") from None
 
 
 def get_session():
