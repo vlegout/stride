@@ -1,6 +1,5 @@
 import { Box, IconButton, Paper, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-
 import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -42,8 +41,9 @@ export function ActivityRow({
     >
       <Box
         sx={{
-          display: "grid",
-          placeItems: "center",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
           width: { xs: 54, sm: 88 },
           height: { xs: 54, sm: 66 },
           flexShrink: 0,

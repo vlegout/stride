@@ -7,7 +7,7 @@ import { colors } from "../colors";
 import { clock, formatDistance } from "../utils";
 import ActivityBox from "./ActivityBox";
 import { getNotificationMessage } from "./activityNotificationUtils";
-import { notificationTarget } from "./efforts";
+import { notificationTarget, bestEfforts, effortSummary, targetOf } from "./efforts";
 
 interface HomePageViewProps {
   activities: Activity[];
@@ -176,14 +176,24 @@ const HomePageView = ({
   onLoadMore,
 }: HomePageViewProps) => {
   const achievements = activities
-    .flatMap((a) => [
-      ...(a.notifications ?? []).map((n) => ({
-        label: getNotificationMessage(n),
-        to: `/activities/${a.id}?effort=${notificationTarget(n)}`,
-        id: n.id,
-      })),
-      ...(a.race ? [{ label: `Race completed · ${a.title}`, to: `/activities/${a.id}`, id: a.id }] : []),
-    ])
+    .filter((a) => a.race || a.notifications?.length)
+    .slice(0, 3)
+    .flatMap((a) => {
+      const efforts = bestEfforts(a);
+      return [
+        ...(a.notifications ?? []).map((n) => {
+          const target = notificationTarget(n);
+          const performance = efforts.find((p) => targetOf(p) === target);
+          const summary = performance && effortSummary(performance, undefined, n);
+          return {
+            label: summary ? [summary.badge, summary.label, summary.result].join(" · ") : getNotificationMessage(n),
+            to: `/activities/${a.id}?effort=${target}`,
+            id: n.id,
+          };
+        }),
+        ...(a.race ? [{ label: `Race completed · ${a.title}`, to: `/activities/${a.id}`, id: a.id }] : []),
+      ];
+    })
     .slice(0, 3);
   return (
     <Box>

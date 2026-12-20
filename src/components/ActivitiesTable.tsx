@@ -1,5 +1,4 @@
 import { MenuItem, Select, useMediaQuery, Button } from "@mui/material";
-import { ActivityRow } from "./ActivityBox";
 import { Link } from "react-router-dom";
 import MuiLink from "@mui/material/Link";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -10,6 +9,7 @@ import Pagination from "@mui/material/Pagination";
 import { fetchActivities, createActivitiesQueryKey } from "../api";
 import { formatDateTime, formatDistance, formatSpeed } from "../utils";
 import type { Activity, ActivitiesQueryParams, Sport } from "../types";
+import { ActivityRow } from "./ActivityBox";
 import ActivityLogo from "./ActivityLogo";
 import { useActivitiesStore } from "../store";
 import { DataTable, SkeletonTable, type Column } from "./ui";
@@ -17,7 +17,7 @@ import { DataTable, SkeletonTable, type Column } from "./ui";
 const ActivitiesTable = () => {
   const { sport, distance, race, page, order, orderBy, setPage, setOrder, setOrderBy } = useActivitiesStore();
 
-  const compact = useMediaQuery("(max-width:767px)");
+  const compact = useMediaQuery("(max-width:767px)", { noSsr: true });
   const queryParams: ActivitiesQueryParams = {
     sport,
     distance,
@@ -39,6 +39,7 @@ const ActivitiesTable = () => {
     const newOrder = order === "asc" ? "desc" : "asc";
     setOrderBy(columnId as keyof Activity);
     setOrder(newOrder);
+    setPage(1);
   };
 
   const columns: Column<Activity>[] = [
@@ -156,18 +157,15 @@ const ActivitiesTable = () => {
                   </MenuItem>
                 ))}
             </Select>
-            <Button
-              onClick={() => {
-                setOrder(order === "asc" ? "desc" : "asc");
-                setPage(1);
-              }}
-            >
+            <Button onClick={() => sortHandler(orderBy || "start_time")}>
               {order === "asc" ? "Ascending ↑" : "Descending ↓"}
             </Button>
           </Box>
-          {data.activities.length
-            ? data.activities.map((a) => <ActivityRow key={a.id} activity={a} />)
-            : "No activities found"}
+          {data.activities.length ? (
+            data.activities.map((a) => <ActivityRow key={a.id} activity={a} />)
+          ) : (
+            <Alert severity="info">No activities found</Alert>
+          )}
         </Box>
       ) : (
         <DataTable
