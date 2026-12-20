@@ -70,6 +70,7 @@ def read_weeks(
                 avg_speed=activity.avg_speed,
                 avg_heart_rate=activity.avg_heart_rate,
                 avg_power=activity.avg_power,
+                training_stress_score=activity.training_stress_score,
                 race=activity.race,
             )
             for activity in sorted(

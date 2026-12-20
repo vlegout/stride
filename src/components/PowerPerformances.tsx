@@ -12,10 +12,12 @@ import { colors } from "../colors";
 const PowerPerformances = ({
   performances,
   showChart = true,
+  showTable = true,
   showTitle = true,
 }: {
   performances: PowerPerformance[];
   showChart?: boolean;
+  showTable?: boolean;
   showTitle?: boolean;
 }) => {
   const theme = useTheme();
@@ -140,11 +142,11 @@ const PowerPerformances = ({
   return (
     <SectionContainer {...(showTitle ? { title: "Power Performances" } : {})} maxWidth="100%">
       {showChart && (
-        <Box sx={{ mb: 1, height: 500, width: "100%" }}>
+        <Box sx={{ mb: 1, height: { xs: 240, md: 320 }, width: "100%" }}>
           <Line role="img" aria-label="Power performances over time" options={chartOptions} data={lineData} />
         </Box>
       )}
-      {filteredPerformances.length > 0 && (
+      {showTable && filteredPerformances.length > 0 && (
         <Box sx={{ maxWidth: 500, mx: "auto" }}>
           <DataTable
             columns={columns}

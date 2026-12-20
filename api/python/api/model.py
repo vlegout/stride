@@ -156,7 +156,13 @@ class Activity(ActivityBase, table=True):
     user: User = Relationship(back_populates="activities")
 
 
+class PreviousBest(BaseModel):
+    target: float
+    value: float
+
+
 class ActivityPublic(ActivityBase):
+    previous_bests: list[PreviousBest] = []
     laps: list[Lap] = []
     performances: list[Performance] = []
     performance_power: list[PerformancePower] = []
@@ -204,6 +210,7 @@ class Lap(LapBase, table=True):
 
 
 class PerformanceBase(SQLModel):
+    effort: dict[str, float | None] | None = Field(default=None, sa_type=JSON)
     distance: float
     time: datetime.timedelta | None = None
 
@@ -215,6 +222,7 @@ class Performance(PerformanceBase, table=True):
 
 
 class PerformancePowerBase(SQLModel):
+    effort: dict[str, float | None] | None = Field(default=None, sa_type=JSON)
     time: datetime.timedelta
     power: float
 
@@ -395,7 +403,13 @@ class BestPerformanceItem(BaseModel):
     activity: ActivityPublicWithoutTracepoints
 
 
+class RecordPoint(BaseModel):
+    start_time: int
+    value: float
+
+
 class BestPerformanceResponse(BaseModel):
+    progression: list[RecordPoint] = []
     sport: str
     parameter: str
     performances: list[BestPerformanceItem]
@@ -409,6 +423,7 @@ class PowerProfileResponse(BaseModel):
 
 
 class WeeklyActivitySummary(BaseModel):
+    training_stress_score: float | None = None
     id: uuid.UUID
     title: str
     sport: str

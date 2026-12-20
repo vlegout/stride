@@ -1,4 +1,5 @@
 import datetime
+import itertools
 import uuid
 
 from api.model import Activity, Performance, PerformancePower, Tracepoint
@@ -11,6 +12,33 @@ from api.utils import (
     DISTANCE_HALF_MARATHON,
     POWER_TIME_TOLERANCE_SECONDS,
 )
+
+POWER_TARGETS = (5, 60, 300, 600, 1200, 3600, 7200, 14400)
+
+
+def effort_details(
+    points: list[Tracepoint], start: int, end: int
+) -> dict[str, float | None]:
+    first, last = points[start], points[end]
+    samples = points[start : end + 1]
+    hr = [p.heart_rate for p in samples if p.heart_rate and p.heart_rate > 0]
+    heights = [
+        p.altitude for p in samples if p.altitude is not None and p.altitude < 10000
+    ]
+    return {
+        "start": (first.timestamp - points[0].timestamp).total_seconds(),
+        "end": (last.timestamp - points[0].timestamp).total_seconds(),
+        "start_distance": first.distance,
+        "end_distance": last.distance,
+        "start_lat": first.lat,
+        "start_lon": first.lon,
+        "end_lat": last.lat,
+        "end_lon": last.lon,
+        "heart_rate": round(sum(hr) / len(hr)) if hr else None,
+        "ascent": round(sum(max(0, b - a) for a, b in itertools.pairwise(heights)))
+        if len(heights) > 1
+        else None,
+    }
 
 
 class PerformanceService:
@@ -44,6 +72,7 @@ class PerformanceService:
         n = len(tracepoints)
 
         for i, perf in enumerate(performances):
+            winner = None
             start = 0
             end = 0
             while (
@@ -60,7 +89,10 @@ class PerformanceService:
                     time = tracepoints[end].timestamp - tracepoints[start].timestamp
                     if not best_times[i] or time < best_times[i]:
                         best_times[i] = time
+                        winner = (start, end)
                 start += 1
+            if winner is not None:
+                perf.effort = effort_details(tracepoints, *winner)
 
         for perf, t in zip(performances, best_times):
             perf.time = t
@@ -113,6 +145,7 @@ class PerformanceService:
             if target_seconds == 0:
                 continue
 
+            winner = None
             max_power = 0.0
 
             left = 0
@@ -144,9 +177,15 @@ class PerformanceService:
                     ).total_seconds()
                     if time_diff >= target_seconds - POWER_TIME_TOLERANCE_SECONDS:
                         avg_power = power_sum / power_count
-                        max_power = max(max_power, avg_power)
+                        if avg_power > max_power:
+                            max_power = avg_power
+                            winner = (left, right)
 
             best_powers[period_idx] = max_power
+            if winner is not None and target_seconds in POWER_TARGETS:
+                performance_powers[period_idx].effort = effort_details(
+                    tracepoints, *winner
+                )
 
         for perf, best_power in zip(performance_powers, best_powers):
             perf.power = best_power

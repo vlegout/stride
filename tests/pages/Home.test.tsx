@@ -9,6 +9,7 @@ import { createMockActivity } from "../mocks/apiMocks";
 
 vi.mock("../../src/api", () => ({
   fetchActivities: vi.fn(),
+  fetchWeeks: vi.fn(async () => ({ weeks: [], has_more: false, next_offset: 0 })),
   createActivitiesQueryKey: vi.fn((params) => ["activities", params]),
 }));
 

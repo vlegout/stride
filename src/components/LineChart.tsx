@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useEffect, memo } from "react";
 import { type ChartOptions, Chart, type Plugin, Decimation } from "chart.js";
 import { Line } from "react-chartjs-2";
 import zoomPlugin from "chartjs-plugin-zoom";
@@ -8,7 +8,7 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import IconButton from "@mui/material/IconButton";
 import ZoomOutMapIcon from "@mui/icons-material/ZoomOutMap";
-import { colors, hexToRgb } from "../colors";
+import { clock } from "../utils";
 
 Chart.register(zoomPlugin, Decimation);
 
@@ -20,40 +20,64 @@ interface LineChartProps {
   xUnit?: string;
   yAxisLabel?: string;
   unit?: string;
+  interval?: number[] | null;
+  cursor?: number | null;
+  onCursor?: (index: number | null) => void;
+  zoom?: number[] | null;
+  onZoom?: (range: number[] | null) => void;
+  pace?: boolean;
 }
 
-const primaryRgb = hexToRgb(colors.chart.primary);
-
-const crosshairPlugin: Plugin<"line"> = {
-  id: "crosshair",
-  afterDraw: (chart: Chart<"line">) => {
-    const tooltip = chart.tooltip;
-    if (tooltip && tooltip.opacity > 0) {
-      const ctx = chart.ctx;
-      const x = tooltip.caretX;
-      const topY = chart.scales.y.top;
-      const bottomY = chart.scales.y.bottom;
-
+const LineChart = ({
+  labels,
+  data,
+  title,
+  xAxisLabel,
+  xUnit = "km",
+  yAxisLabel,
+  unit,
+  interval,
+  cursor,
+  onCursor,
+  zoom,
+  onZoom,
+  pace,
+}: LineChartProps) => {
+  const overlay = useRef({ interval, cursor });
+  useEffect(() => {
+    overlay.current = { interval, cursor };
+    chartRef.current?.draw();
+  }, [interval, cursor]);
+  const guides: Plugin<"line"> = {
+    id: "activityGuides",
+    afterDatasetsDraw({ ctx, scales: { x }, chartArea: { top, bottom, left, right } }) {
+      const { interval, cursor } = overlay.current;
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(x, topY);
-      ctx.lineTo(x, bottomY);
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${primaryRgb.r}, ${primaryRgb.g}, ${primaryRgb.b}, 0.4)`;
-      ctx.setLineDash([4, 4]);
-      ctx.stroke();
+      ctx.rect(left, top, right - left, bottom - top);
+      ctx.clip();
+      if (interval) {
+        const a = x.getPixelForValue(interval[0]),
+          b = x.getPixelForValue(interval[1]);
+        ctx.fillStyle = "rgba(255,107,53,.22)";
+        ctx.fillRect(a, top, Math.max(3, b - a), bottom - top);
+        ctx.fillStyle = "#d94b10";
+        for (const pos of [a, b]) ctx.fillRect(pos - 1, top, 2, bottom - top);
+      }
+      if (cursor != null) {
+        ctx.fillStyle = "#192b3a";
+        ctx.fillRect(x.getPixelForValue(cursor) - 1, top, 2, bottom - top);
+      }
       ctx.restore();
-    }
-  },
-};
-
-const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, unit }: LineChartProps) => {
+    },
+  };
+  const syncZoom = ({ chart }: { chart: Chart }) => onZoom?.([chart.scales.x.min, chart.scales.x.max]);
   const chartRef = useRef<Chart<"line">>(null);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
 
-  const filteredData = data.filter((d) => d !== null && d !== undefined);
+  const filteredData = data.filter(Number.isFinite);
   const dataMin = filteredData.length > 0 ? Math.min(...filteredData) : 0;
   const dataMax = filteredData.length > 0 ? Math.max(...filteredData) : 100;
   const dataRange = dataMax - dataMin;
@@ -61,15 +85,24 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
 
   const handleResetZoom = () => {
     chartRef.current?.resetZoom();
+    onZoom?.(null);
+  };
+
+  const inspect = (event: React.PointerEvent<HTMLCanvasElement>) => {
+    const chart = chartRef.current;
+    if (!chart || !onCursor) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = chart.scales.x.getValueForPixel(((event.clientX - rect.left) * chart.width) / rect.width);
+    if (x == null || !labels.length) return;
+    const nearest = labels.reduce((best, value, i) => (Math.abs(value - x) < Math.abs(labels[best] - x) ? i : best), 0);
+    onCursor(nearest);
   };
 
   const lineOptions: ChartOptions<"line"> = {
     responsive: true,
     maintainAspectRatio: false,
-    animation: {
-      duration: 400,
-      easing: "easeOutQuart",
-    },
+    animation: false,
+
     interaction: {
       intersect: false,
       mode: "index",
@@ -77,7 +110,8 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
     scales: {
       x: {
         type: "linear",
-        max: labels.length > 0 ? Math.max(...labels) : 100,
+        min: zoom?.[0] ?? 0,
+        max: zoom?.[1] ?? Math.max(...labels, interval?.[1] ?? 0, 0.01),
         grid: {
           display: !isSmall,
           color: "rgba(0, 0, 0, 0.06)",
@@ -100,7 +134,11 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
         },
       },
       y: {
-        min: dataMin - yPadding,
+        reverse: !!pace,
+        afterFit: (axis) => {
+          axis.width = isSmall ? 58 : 76;
+        },
+        min: pace ? Math.max(0, dataMin - yPadding) : dataMin - yPadding,
         max: dataMax + yPadding,
         grid: {
           display: !isSmall,
@@ -111,6 +149,7 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
           dash: [2, 2],
         },
         ticks: {
+          ...(pace && { callback: (value: string | number) => clock(Number(value)) }),
           font: {
             size: isSmall ? 10 : 12,
           },
@@ -158,7 +197,7 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
           label: (context) => {
             const value = context.parsed.y;
             if (value === null) return "";
-            const formattedValue = Number.isInteger(value) ? value.toString() : value.toFixed(1);
+            const formattedValue = pace ? clock(value) : Number.isInteger(value) ? value.toString() : value.toFixed(1);
             return unit ? `${formattedValue} ${unit}` : formattedValue;
           },
           title: (items) => {
@@ -173,10 +212,12 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
       },
       zoom: {
         pan: {
+          onPanComplete: syncZoom,
           enabled: !isSmall,
           mode: "x",
         },
         zoom: {
+          onZoomComplete: syncZoom,
           wheel: {
             enabled: !isSmall,
           },
@@ -195,19 +236,9 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
       {
         data: data,
         borderWidth: isMobile ? 3 : 2,
-        borderColor: colors.chart.primary,
+        borderColor: "#2869ac",
         fill: true,
-        backgroundColor: (context: {
-          chart: { ctx: CanvasRenderingContext2D; chartArea: { top: number; bottom: number } };
-        }) => {
-          const { ctx, chartArea } = context.chart;
-          if (!chartArea) return colors.chart.primaryLight;
-          const { r, g, b } = hexToRgb(colors.chart.primary);
-          const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
-          gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.25)`);
-          gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0.02)`);
-          return gradient;
-        },
+        backgroundColor: "rgba(40,105,172,0.07)",
       },
     ],
   };
@@ -228,7 +259,7 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
           >
             {title}
           </Typography>
-          {!isSmall && (
+          {(!isSmall || zoom) && (
             <IconButton
               size="small"
               onClick={handleResetZoom}
@@ -252,16 +283,21 @@ const LineChart = ({ labels, data, title, xAxisLabel, xUnit = "km", yAxisLabel, 
         }}
       >
         <Line
+          onPointerDown={inspect}
+          onPointerMove={inspect}
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") onCursor?.(null);
+          }}
           role="img"
           aria-label="Activity data chart"
           ref={chartRef}
           options={lineOptions}
           data={lineData}
-          plugins={[crosshairPlugin]}
+          plugins={[guides]}
         />
       </Box>
     </Box>
   );
 };
 
-export default LineChart;
+export default memo(LineChart);

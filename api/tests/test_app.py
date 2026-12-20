@@ -20,6 +20,8 @@ from api.model import (
     Activity,
     HeatmapPolyline,
     HeatmapPublic,
+    Performance,
+    PerformancePower,
     Profile,
     User,
 )
@@ -946,6 +948,56 @@ class TestReadProfile(_AuthenticatedTestCase):
 class TestBestPerformances(_AuthenticatedTestCase):
     """Test GET /best/ endpoint logic."""
 
+    def test_previous_bests_only_use_earlier_visible_activities(self):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as session:
+            app.dependency_overrides[get_session] = lambda: session
+            for sport in ("running", "cycling"):
+                current = _make_activity(sport=sport, start_time=500)
+                session.add(current)
+                for start, options in [
+                    (100, {}),
+                    (200, {}),
+                    (300, {"user_id": "other"}),
+                    (400, {"status": "deleted"}),
+                    (600, {}),
+                ]:
+                    earlier = _make_activity(sport=sport, start_time=start, **options)
+                    session.add(earlier)
+                    if sport == "running":
+                        session.add(
+                            Performance(
+                                id=uuid.uuid4(),
+                                activity_id=earlier.id,
+                                distance=5000,
+                                time=datetime.timedelta(seconds=1800 - start),
+                            )
+                        )
+                    else:
+                        session.add(
+                            PerformancePower(
+                                id=uuid.uuid4(),
+                                activity_id=earlier.id,
+                                time=datetime.timedelta(minutes=5),
+                                power=start,
+                            )
+                        )
+                session.commit()
+                response = self.client.get(
+                    f"/activities/{current.id}/", headers=self.auth_headers
+                )
+                self.assertEqual(response.status_code, 200)
+                expected = (
+                    {"target": 5000, "value": 1600}
+                    if sport == "running"
+                    else {"target": 300, "value": 200}
+                )
+                self.assertEqual(response.json()["previous_bests"], [expected])
+
     def test_longest_activities_ranked_by_distance(self):
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -962,7 +1014,10 @@ class TestBestPerformances(_AuthenticatedTestCase):
                     for i in range(1, 12):
                         session.add(
                             _make_activity(
-                                sport=sport, total_distance=i * scale, avg_speed=12 - i
+                                sport=sport,
+                                total_distance=i * scale,
+                                avg_speed=12 - i,
+                                start_time=1000 + i,
                             )
                         )
                     session.add(
@@ -983,6 +1038,10 @@ class TestBestPerformances(_AuthenticatedTestCase):
                     self.assertEqual(response.status_code, 200)
                     data = response.json()
                     self.assertEqual(data["parameter"], "longest")
+                    self.assertEqual(
+                        [p["value"] for p in data["progression"]],
+                        [i * scale for i in range(1, 12)],
+                    )
                     self.assertEqual(
                         [item["value"] for item in data["performances"]],
                         [i * scale for i in range(11, 1, -1)],

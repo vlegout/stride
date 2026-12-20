@@ -1,3 +1,5 @@
+import { MenuItem, Select, useMediaQuery, Button } from "@mui/material";
+import { ActivityRow } from "./ActivityBox";
 import { Link } from "react-router-dom";
 import MuiLink from "@mui/material/Link";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -15,6 +17,7 @@ import { DataTable, SkeletonTable, type Column } from "./ui";
 const ActivitiesTable = () => {
   const { sport, distance, race, page, order, orderBy, setPage, setOrder, setOrderBy } = useActivitiesStore();
 
+  const compact = useMediaQuery("(max-width:767px)");
   const queryParams: ActivitiesQueryParams = {
     sport,
     distance,
@@ -133,18 +136,55 @@ const ActivitiesTable = () => {
 
   return (
     <>
-      <DataTable
-        columns={columns}
-        rows={data.activities}
-        sortColumn={orderBy}
-        sortDirection={order}
-        onSort={sortHandler}
-        responsive
-      />
+      {compact ? (
+        <Box>
+          <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>
+            <Select
+              size="small"
+              inputProps={{ "aria-label": "Sort by" }}
+              value={orderBy || "start_time"}
+              onChange={(e) => {
+                setOrderBy(e.target.value);
+                setPage(1);
+              }}
+            >
+              {columns
+                .filter((c) => c.sortable || c.id === "start_time")
+                .map((c) => (
+                  <MenuItem key={c.id} value={c.id}>
+                    {c.label}
+                  </MenuItem>
+                ))}
+            </Select>
+            <Button
+              onClick={() => {
+                setOrder(order === "asc" ? "desc" : "asc");
+                setPage(1);
+              }}
+            >
+              {order === "asc" ? "Ascending ↑" : "Descending ↓"}
+            </Button>
+          </Box>
+          {data.activities.length
+            ? data.activities.map((a) => <ActivityRow key={a.id} activity={a} />)
+            : "No activities found"}
+        </Box>
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={data.activities}
+          sortColumn={orderBy}
+          sortDirection={order}
+          onSort={sortHandler}
+          responsive
+        />
+      )}
       <Box sx={{ margin: "auto", marginTop: "20px", display: "flex", justifyContent: "center" }}>
         <Pagination
           count={Math.ceil(data.pagination.total / data.pagination.per_page)}
           shape="rounded"
+          size={compact ? "small" : "medium"}
+          siblingCount={compact ? 0 : 1}
           page={page}
           onChange={(_event, value) => {
             setPage(value);

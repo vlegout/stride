@@ -1,16 +1,20 @@
 import datetime
 from enum import StrEnum
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import text
-from sqlmodel import Session
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import Float, extract, func, text
+from sqlmodel import Session, col, select
 
 from api.dependencies import get_current_user_id, get_session
 from api.model import (
+    Activity,
     ActivityPublicWithoutTracepoints,
     BestPerformanceItem,
     BestPerformanceResponse,
+    Performance,
+    PerformancePower,
     PowerProfileResponse,
+    RecordPoint,
     Sport,
 )
 
@@ -42,7 +46,7 @@ def read_best_performances(
     sport: Sport,
     distance: CyclingDistance | None = None,
     time: RunningDistance | None = None,
-    year: int | None = None,
+    year: int | None = Query(None, ge=1, le=9998),
     session: Session = Depends(get_session),
     user_id: str = Depends(get_current_user_id),
 ):
@@ -69,6 +73,15 @@ def read_best_performances(
         raise HTTPException(status_code=400, detail="Unsupported sport")
 
     performances = []
+    filters = [
+        col(Activity.user_id) == user_id,
+        col(Activity.status) == "created",
+        col(Activity.sport) == sport.value,
+    ]
+    if year is not None:
+        filters.append(
+            extract("year", func.to_timestamp(col(Activity.start_time))) == year
+        )
 
     if distance == CyclingDistance.longest or time == RunningDistance.longest:
         query = """
@@ -90,6 +103,9 @@ def read_best_performances(
                 BestPerformanceItem(value=activity.total_distance, activity=activity)
             )
         parameter = "longest"
+        history = select(Activity.start_time, Activity.total_distance).where(
+            *filters, Activity.total_distance > 0
+        )
 
     elif sport == Sport.cycling:
         assert distance is not None  # Validated above
@@ -113,7 +129,7 @@ def read_best_performances(
             FROM performancepower pp
             JOIN activity a ON pp.activity_id = a.id
             WHERE a.user_id = :user_id AND a.status = 'created'
-            AND pp.time = :target_time
+            AND a.sport = 'cycling' AND pp.time = :target_time AND pp.power > 0
         """
         params = {"user_id": user_id, "target_time": target_time}
 
@@ -133,6 +149,15 @@ def read_best_performances(
             performances.append(BestPerformanceItem(value=power, activity=activity))
 
         parameter = distance.value
+        history = (
+            select(Activity.start_time, PerformancePower.power)
+            .join(PerformancePower)
+            .where(
+                *filters,
+                PerformancePower.time == target_time,
+                PerformancePower.power > 0,
+            )
+        )
 
     else:
         assert time is not None  # Validated above
@@ -154,7 +179,7 @@ def read_best_performances(
             FROM performance p
             JOIN activity a ON p.activity_id = a.id
             WHERE a.user_id = :user_id AND a.status = 'created'
-            AND p.distance = :target_distance
+            AND a.sport = 'running' AND p.distance = :target_distance
             AND p.time IS NOT NULL
         """
         params = {"user_id": user_id, "target_distance": target_distance}
@@ -177,8 +202,30 @@ def read_best_performances(
             )
 
         parameter = time.value
+        history = (
+            select(
+                Activity.start_time, extract("epoch", col(Performance.time)).cast(Float)
+            )
+            .join(Performance)
+            .where(
+                *filters,
+                Performance.distance == target_distance,
+                col(Performance.time).is_not(None),
+            )
+        )
+
+    progression: list[RecordPoint] = []
+    faster = sport == Sport.running and parameter != "longest"
+    for start, value in session.exec(
+        history.order_by(col(Activity.start_time), col(Activity.id))
+    ):
+        if not progression or (
+            value < progression[-1].value if faster else value > progression[-1].value
+        ):
+            progression.append(RecordPoint(start_time=start, value=value))
 
     return BestPerformanceResponse(
+        progression=progression,
         sport=sport.value,
         parameter=parameter,
         performances=performances,

@@ -175,7 +175,7 @@ describe("WeeksPage", () => {
     renderWithProviders(<WeeksPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("Weekly Summary")).toBeInTheDocument();
+      expect(screen.getByText("Training log")).toBeInTheDocument();
     });
   });
 
@@ -263,7 +263,7 @@ describe("WeeksPage", () => {
     renderWithProviders(<WeeksPage />);
 
     await waitFor(() => {
-      expect(screen.getByText("Weekly Summary")).toBeInTheDocument();
+      expect(screen.getByText("Training log")).toBeInTheDocument();
     });
 
     expect(screen.queryByText("Load More Weeks")).not.toBeInTheDocument();

@@ -29,7 +29,22 @@ export const ActivitiesQueryParams = type({
 });
 export type ActivitiesQueryParams = typeof ActivitiesQueryParams.infer;
 
+export const Effort = type({
+  start: "number",
+  end: "number",
+  start_distance: "number",
+  end_distance: "number",
+  start_lat: "number | null",
+  start_lon: "number | null",
+  end_lat: "number | null",
+  end_lon: "number | null",
+  heart_rate: "number | null",
+  ascent: "number | null",
+});
+export type Effort = typeof Effort.infer;
+
 export const Performance = type({
+  effort: Effort.or("null").optional(),
   distance: "number",
   time: "string",
   activity_id: "string.uuid.v5",
@@ -37,6 +52,7 @@ export const Performance = type({
 export type Performance = typeof Performance.infer;
 
 export const PowerPerformance = type({
+  effort: Effort.or("null").optional(),
   time: "string",
   power: "number",
   activity_id: "string.uuid.v5",
@@ -138,6 +154,7 @@ export const Activity = type({
   laps: Lap.array().optional(),
   tracepoints: TracePoint.array().optional(),
   performances: Performance.array().optional(),
+  previous_bests: type({ target: "number", value: "number" }).array().optional(),
   performance_power: PowerPerformance.array().optional(),
   notifications: Notification.array().optional(),
   "notification_count?": "number | null",
@@ -215,6 +232,7 @@ export const BestPerformanceResponse = type({
   sport: "string",
   parameter: "string",
   performances: BestPerformanceItem.array(),
+  progression: type({ start_time: "number", value: "number" }).array().optional(),
 });
 export type BestPerformanceResponse = typeof BestPerformanceResponse.infer;
 
@@ -273,6 +291,7 @@ export const GoogleAuthResponse = type({
 export type GoogleAuthResponse = typeof GoogleAuthResponse.infer;
 
 export const WeeklyActivitySummary = type({
+  "training_stress_score?": "number | null",
   id: "string.uuid.v5",
   title: "string",
   sport: Sport,

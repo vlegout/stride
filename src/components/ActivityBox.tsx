@@ -1,236 +1,237 @@
+import { Box, IconButton, Paper, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
-import EmojiEventsIcon from "@mui/icons-material/EmojiEvents";
-import Badge from "@mui/material/Badge";
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Grid from "@mui/material/Grid";
-import MuiLink from "@mui/material/Link";
-import { useTheme } from "@mui/material/styles";
-import Typography from "@mui/material/Typography";
-import useMediaQuery from "@mui/material/useMediaQuery";
+
+import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuthStore } from "../store";
-import type { Activity } from "../types";
-import { formatDateTime, formatDistance, formatDuration, formatSpeed } from "../utils";
+import type { Activity, WeeklyActivitySummary } from "../types";
+import { clock, formatDateTime, formatDistance, formatSpeed } from "../utils";
 import ActivityLogo from "./ActivityLogo";
 import EditActivityModal from "./EditActivityModal";
-import MapComponent from "./Map";
-import MapMapbox from "./MapMapbox";
-import MapOLComponent from "./MapOL";
-import type { MapComponentProps } from "./MapTypes";
-import { PageHeader, StatsCard } from "./ui";
 
-interface ActivityBoxProps {
-  activity: Activity;
-  isDetailed?: boolean;
+export function ActivityRow({
+  activity: a,
+}: {
+  activity: WeeklyActivitySummary & Pick<Activity, "notifications" | "notification_count" | "tracepoints">;
+}) {
+  const points = a.tracepoints?.flatMap((p) => (p.lat != null && p.lon != null ? [[p.lon, -p.lat]] : [])) ?? [];
+  const count = a.notifications?.length || a.notification_count;
+  const xs = points.map((p) => p[0]),
+    ys = points.map((p) => p[1]);
+  const x = Math.min(...xs),
+    y = Math.min(...ys);
+  const skew = Math.cos((y * Math.PI) / 180);
+  const path = points.map(([lon, lat]) => [(lon - x) * skew, lat - y]);
+  const width = (Math.max(...xs) - x) * skew,
+    height = Math.max(...ys) - y;
+  return (
+    <Box
+      component={Link}
+      to={`/activities/${a.id}`}
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        gap: { xs: 1.5, sm: 2 },
+        py: 1.75,
+        px: { xs: 1.5, sm: 2.5 },
+        color: "inherit",
+        textDecoration: "none",
+        "&:hover": { bgcolor: "#fff6f1" },
+        "& + &": { borderTop: "1px solid", borderColor: "divider" },
+      }}
+    >
+      <Box
+        sx={{
+          display: "grid",
+          placeItems: "center",
+          width: { xs: 54, sm: 88 },
+          height: { xs: 54, sm: 66 },
+          flexShrink: 0,
+          bgcolor: "#eff3f6",
+          borderRadius: 1.5,
+        }}
+      >
+        {points.length > 1 && width > 0 && height > 0 ? (
+          <svg
+            role="img"
+            aria-label={`${a.sport} route`}
+            width="84%"
+            height="80%"
+            viewBox={`0 0 ${width} ${height}`}
+            style={{ overflow: "visible" }}
+          >
+            <polyline
+              points={path.join(" ")}
+              fill="none"
+              stroke="#2869ac"
+              strokeWidth="2"
+              strokeLinejoin="round"
+              vectorEffect="non-scaling-stroke"
+            />
+          </svg>
+        ) : (
+          <ActivityLogo sport={a.sport} width={28} />
+        )}
+      </Box>
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography variant="caption" sx={{ textTransform: "capitalize" }}>
+          {a.sport} ·{" "}
+          {new Date(a.start_time * 1000).toLocaleDateString(undefined, {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          })}
+          {a.race ? " · Race" : ""}
+        </Typography>
+        <Typography noWrap sx={{ fontWeight: 650 }}>
+          {a.title}
+        </Typography>
+        <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
+          {formatDistance(a.total_distance)} · {clock(a.total_timer_time)}
+          {a.avg_speed ? ` · ${formatSpeed(a.avg_speed, a.sport)}` : ""}
+        </Typography>
+      </Box>
+      {!!count && (
+        <Box sx={{ display: "flex", gap: 0.5, alignItems: "center", fontSize: 13 }}>
+          <EmojiEvents sx={{ color: "#b56c02", fontSize: 18 }} />
+          {count}
+        </Box>
+      )}
+      <Typography aria-hidden sx={{ color: "text.secondary", display: { xs: "none", sm: "block" } }}>
+        →
+      </Typography>
+    </Box>
+  );
 }
 
-const ActivityBox = ({ activity, isDetailed = false }: ActivityBoxProps) => {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
-  const { user } = useAuthStore();
-  const [editModalOpen, setEditModalOpen] = useState(false);
-
-  const mapProvider = user?.map || "leaflet";
-
-  const locationText = [activity.city, activity.country].filter(Boolean).join(", ") || "—";
-  const mapPoints =
-    activity.tracepoints
-      ?.filter((point) => point.lat != null && point.lon != null)
-      .map((point) => [point.lat, point.lon] as [number, number]) ?? [];
-
-  const notificationCount = activity.notifications?.length || 0;
-
-  const title = isDetailed ? (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 2, mb: 2 }}>
-      <Box sx={{ flexGrow: 1 }}>
-        <PageHeader title={activity.title} subtitle={locationText} />
-      </Box>
-      {notificationCount > 0 && (
-        <Badge badgeContent={notificationCount} color="primary">
-          <EmojiEventsIcon color="action" />
-        </Badge>
-      )}
-      <Button
-        variant="outlined"
-        size="small"
-        onClick={() => setEditModalOpen(true)}
-        sx={{ flexShrink: 0, minWidth: "auto", p: 1 }}
-      >
-        <EditIcon />
-      </Button>
-    </Box>
-  ) : (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-      <Typography variant={isSmall ? "h6" : "h5"}>
-        <MuiLink component={Link} to={`/activities/${activity.id}`}>
-          {activity.title}
-        </MuiLink>
-      </Typography>
-      {notificationCount > 0 && (
-        <Badge badgeContent={notificationCount} color="primary">
-          <EmojiEventsIcon color="action" />
-        </Badge>
-      )}
+type Metric = [string, number | string | null, string?];
+function Details({ groups }: { groups: Record<string, Metric[]> }) {
+  return (
+    <Box
+      sx={{
+        display: "grid",
+        gridTemplateColumns: { xs: "repeat(2,minmax(0,1fr))", md: "repeat(4,minmax(0,1fr))" },
+        gap: { xs: 1, md: 3 },
+        mt: 2,
+      }}
+    >
+      {Object.entries(groups).map(([group, rows]) => {
+        const metrics = rows.filter(([, v]) => v != null && v !== "");
+        return (
+          metrics.length > 0 && (
+            <Box
+              component="details"
+              key={group}
+              sx={{
+                "&[open]": { gridColumn: { xs: "1/-1", sm: "auto" } },
+                "& summary": { cursor: "pointer", fontSize: 14, fontWeight: 600, py: 1 },
+                "& summary::marker": { color: "#c64b17" },
+              }}
+            >
+              <summary>{group}</summary>
+              {metrics.map(([label, value, unit]) => (
+                <Box key={label} sx={{ display: "flex", justifyContent: "space-between", gap: 1, py: 0.5 }}>
+                  <Typography variant="body2">{label}</Typography>
+                  <Typography variant="body2" color="text.primary" sx={{ overflowWrap: "anywhere" }}>
+                    {value}
+                    {unit}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+          )
+        );
+      })}
     </Box>
   );
+}
 
-  const { lat, lon, delta_lat, delta_lon } = activity;
-  const bounds: MapComponentProps["bounds"] | null =
-    lat != null && lon != null && delta_lat != null && delta_lon != null
-      ? [
-          [lat - delta_lat, lon - delta_lon],
-          [lat + delta_lat, lon + delta_lon],
-        ]
-      : null;
-  const hasMap = bounds && mapPoints.length >= 2 && activity.sport !== "swimming";
-  const ActivityMap =
-    mapProvider === "leaflet" ? MapComponent : mapProvider === "openlayers" ? MapOLComponent : MapMapbox;
-
+const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; isDetailed?: boolean }) => {
+  const [edit, setEdit] = useState(false);
+  if (!isDetailed) return <ActivityRow activity={a} />;
+  const cycling = a.sport === "cycling",
+    pool = a.sport === "swimming";
+  const primary: Metric[] = [
+    ["Distance", pool ? `${Math.round(a.total_distance)} m` : formatDistance(a.total_distance)],
+    ["Time", clock(a.total_timer_time)],
+    [cycling ? "Avg speed" : "Avg pace", formatSpeed(a.avg_speed, a.sport, "—")],
+    cycling && a.avg_power
+      ? ["Avg power", Math.round(a.avg_power), " W"]
+      : pool && a.num_lengths
+        ? ["Lengths", a.num_lengths]
+        : ["Avg heart rate", a.avg_heart_rate || null, " bpm"],
+  ];
   return (
-    <Grid container spacing={isMobile ? 1 : 2} sx={{ marginBottom: isMobile ? "16px" : "20px" }}>
-      <Grid size={{ xs: 12, md: hasMap ? 6 : 12 }}>
-        {title}
-        <Grid container spacing={1} sx={{ marginTop: "10px", marginBottom: "10px" }}>
-          <Grid size={isSmall ? 2 : 1}>
-            <ActivityLogo sport={activity.sport} />
-          </Grid>
-          <Grid size={isSmall ? 10 : 11} sx={{ display: "flex", alignItems: "center" }}>
-            <Typography variant={isSmall ? "body2" : "body1"}>{formatDateTime(activity.start_time)}</Typography>
-          </Grid>
-        </Grid>
-        {!isDetailed && (
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1, fontWeight: 700 }}>
-              {locationText}
-            </Typography>
-          </Box>
-        )}
-
-        <Grid container spacing={1}>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard title="Distance" value={formatDistance(activity.total_distance)} size="small" />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard title="Timer Time" value={formatDuration(activity.total_timer_time)} size="small" />
-          </Grid>
-          <Grid size={{ xs: 12, sm: 4 }}>
-            <StatsCard title="Avg Speed" value={formatSpeed(activity.avg_speed, activity.sport, "—")} size="small" />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard title="Avg HR" value={activity.avg_heart_rate || 0} size="small" />
-          </Grid>
-          {isDetailed && (
-            <Grid size={{ xs: 6, sm: 4 }}>
-              <StatsCard title="Max HR" value={activity.max_heart_rate} size="small" />
-            </Grid>
-          )}
-          {isDetailed && activity.sport === "cycling" && (
-            <>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard
-                  title="Avg Cadence"
-                  value={activity.avg_cadence ? `${activity.avg_cadence} rpm` : "—"}
-                  size="small"
-                />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard
-                  title="Max Cadence"
-                  value={activity.max_cadence ? `${activity.max_cadence} rpm` : "—"}
-                  size="small"
-                />
-              </Grid>
-            </>
-          )}
-          {isDetailed && activity.sport === "swimming" && (
-            <>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard
-                  title="Pool Length"
-                  value={activity.pool_length ? `${activity.pool_length} m` : "—"}
-                  size="small"
-                />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="Num Lengths" value={activity.num_lengths || "—"} size="small" />
-              </Grid>
-            </>
-          )}
-          {activity.sport !== "swimming" && (
-            <Grid size={{ xs: 6, sm: 4 }}>
-              <StatsCard title="Avg Power" value={activity.avg_power} size="small" />
-            </Grid>
-          )}
-          {isDetailed && activity.sport !== "swimming" && (
-            <>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="Max Power" value={activity.max_power} size="small" />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="NP Power" value={activity.np_power} size="small" />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="TSS" value={activity.training_stress_score} size="small" />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="Intensity Factor" value={activity.intensity_factor} size="small" />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard title="Training Effect" value={activity.total_training_effect} size="small" />
-              </Grid>
-            </>
-          )}
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard title="Calories" value={activity.total_calories} size="small" />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard title="Ascent" value={activity.total_ascent ? `${activity.total_ascent} m` : "—"} size="small" />
-          </Grid>
-          <Grid size={{ xs: 6, sm: 4 }}>
-            <StatsCard
-              title="Avg Temp"
-              value={activity.avg_temperature !== null ? `${activity.avg_temperature}°C` : "—"}
-              size="small"
-            />
-          </Grid>
-          {isDetailed && (
-            <>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard
-                  title="Min Temp"
-                  value={activity.min_temperature !== null ? `${activity.min_temperature}°C` : "—"}
-                  size="small"
-                />
-              </Grid>
-              <Grid size={{ xs: 6, sm: 4 }}>
-                <StatsCard
-                  title="Max Temp"
-                  value={activity.max_temperature !== null ? `${activity.max_temperature}°C` : "—"}
-                  size="small"
-                />
-              </Grid>
-            </>
-          )}
-          {activity.device && (
-            <Grid size={{ xs: 6, sm: 4 }}>
-              <StatsCard title="Device" value={activity.device} size="small" />
-            </Grid>
-          )}
-        </Grid>
-      </Grid>
-      {hasMap && (
-        <Grid size={{ xs: 12, md: 6 }} sx={{ minHeight: isMobile ? "250px" : "auto" }}>
-          <ActivityMap bounds={bounds} points={mapPoints} />
-        </Grid>
-      )}
-      {isDetailed && (
-        <EditActivityModal open={editModalOpen} onClose={() => setEditModalOpen(false)} activity={activity} />
-      )}
-    </Grid>
+    <>
+      <Box sx={{ display: "flex", gap: 1.5, alignItems: "center", mb: 2 }}>
+        <ActivityLogo sport={a.sport} width={32} />
+        <Box sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          <Typography component="h1" variant="h3" sx={{ fontSize: { xs: 22, md: 30 } }}>
+            {a.title}
+          </Typography>
+          <Typography variant="body2">
+            {[
+              a.sport[0].toUpperCase() + a.sport.slice(1),
+              a.race ? "Race" : null,
+              formatDateTime(a.start_time),
+              a.city,
+              a.country,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </Typography>
+        </Box>
+        <IconButton aria-label="Edit activity" onClick={() => setEdit(true)}>
+          <EditIcon fontSize="small" />
+        </IconButton>
+      </Box>
+      <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 }, pb: { xs: 1, sm: 1.5 }, borderRadius: 2, mb: 2 }}>
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", sm: "repeat(4,1fr)" }, gap: 2 }}>
+          {primary.map(([label, value, unit]) => (
+            <Box key={label}>
+              <Typography variant="body2">{label}</Typography>
+              <Typography
+                component="div"
+                sx={{ fontWeight: 650, fontSize: { xs: 21, md: 30 }, letterSpacing: "-.035em" }}
+              >
+                {value == null ? "—" : value}
+                {value != null && unit}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+        <Details
+          groups={{
+            Performance: [
+              ["Elapsed", clock(a.total_elapsed_time)],
+              ["Ascent", a.total_ascent, " m"],
+              ["Calories", a.total_calories, " kcal"],
+              ["Avg cadence", a.avg_cadence, " rpm"],
+              ["Max cadence", a.max_cadence, " rpm"],
+              ["Avg power", a.avg_power, " W"],
+              ["Max power", a.max_power, " W"],
+              ["Normalized power", a.np_power, " W"],
+              ["TSS", a.training_stress_score],
+              ["Intensity factor", a.intensity_factor],
+              ["Training effect", a.total_training_effect],
+            ],
+            "Heart rate": [
+              ["Average", a.avg_heart_rate || null, " bpm"],
+              ["Maximum", a.max_heart_rate || null, " bpm"],
+            ],
+            Environment: [
+              ["Average", a.avg_temperature, "°C"],
+              ["Minimum", a.min_temperature, "°C"],
+              ["Maximum", a.max_temperature, "°C"],
+              ["Pool length", a.pool_length, " m"],
+              ["Lengths", a.num_lengths],
+            ],
+            Equipment: [["Device", a.device]],
+          }}
+        />
+      </Paper>
+      <EditActivityModal open={edit} onClose={() => setEdit(false)} activity={a} />
+    </>
   );
 };
-
 export default ActivityBox;

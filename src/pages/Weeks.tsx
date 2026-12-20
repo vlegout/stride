@@ -1,3 +1,5 @@
+import { useMediaQuery } from "@mui/material";
+import { ActivityRow } from "../components/ActivityBox";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Box, Card, CardContent, Grid, Chip, Alert, Typography, Button, CircularProgress } from "@mui/material";
 import { Link } from "react-router-dom";
@@ -12,7 +14,7 @@ import SportsBreakdownBar from "../components/SportsBreakdownBar";
 import { PageHeader, StatsCard, DataTable, SectionContainer, type Column } from "../components/ui";
 import { fadeInVariants } from "../animations";
 
-interface ActivityRow {
+interface WeekRow {
   id: string;
   race?: boolean;
   sport: Sport;
@@ -77,7 +79,8 @@ interface WeeksContentProps {
 }
 
 const WeeksContent = ({ weeks, hasMore, isLoadingMore, onLoadMore }: WeeksContentProps) => {
-  const activityColumns: Column<ActivityRow>[] = [
+  const compact = useMediaQuery("(max-width:767px)");
+  const activityColumns: Column<WeekRow>[] = [
     {
       id: "start_time",
       label: "Date",
@@ -139,7 +142,7 @@ const WeeksContent = ({ weeks, hasMore, isLoadingMore, onLoadMore }: WeeksConten
 
   return (
     <Box sx={{ width: "100%" }}>
-      <PageHeader title="Weekly Summary" />
+      <PageHeader title="Training log" />
 
       <Box>
         {weeks.map((week, index) => {
@@ -155,15 +158,7 @@ const WeeksContent = ({ weeks, hasMore, isLoadingMore, onLoadMore }: WeeksConten
               transition={{ delay: index * 0.05 }}
               sx={{ mb: 3 }}
             >
-              <Card
-                sx={{
-                  transition: "box-shadow 0.3s ease, transform 0.3s ease",
-                  "&:hover": {
-                    boxShadow: "0 8px 24px rgba(0,0,0,0.12)",
-                    transform: "translateY(-2px)",
-                  },
-                }}
-              >
+              <Card variant="outlined">
                 <CardContent>
                   <Box sx={{ mb: 2 }}>
                     <Typography variant="h6" component="h2">
@@ -221,13 +216,17 @@ const WeeksContent = ({ weeks, hasMore, isLoadingMore, onLoadMore }: WeeksConten
                   {/* Activities Table */}
                   {week.activities.length > 0 && (
                     <SectionContainer title="Activities">
-                      <DataTable
-                        columns={activityColumns}
-                        rows={week.activities}
-                        maxHeight={400}
-                        stickyHeader
-                        responsive
-                      />
+                      {compact ? (
+                        week.activities.map((a) => <ActivityRow activity={a} key={a.id} />)
+                      ) : (
+                        <DataTable
+                          columns={activityColumns}
+                          rows={week.activities}
+                          maxHeight={400}
+                          stickyHeader
+                          responsive
+                        />
+                      )}
                     </SectionContainer>
                   )}
                 </CardContent>

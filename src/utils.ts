@@ -86,3 +86,8 @@ export const processTracePointData = (tracePoints: TracePoint[]): ProcessedChart
 export const hasValidData = (data: number[]): boolean => {
   return data?.length > 0 && data.some((value) => value != null && value > 0);
 };
+
+export function clock(seconds: number) {
+  const rounded = Math.round(seconds);
+  return Duration.fromObject({ seconds: rounded }).toFormat(rounded >= 3600 ? "h:mm:ss" : "m:ss");
+}

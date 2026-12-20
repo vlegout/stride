@@ -322,3 +322,58 @@ class TestPerformanceService:
 
         km_perf = next(p for p in performances if p.distance == 1000)
         assert km_perf.time == datetime.timedelta(seconds=250)
+
+    def test_running_effort_uses_winning_samples(self, service, running_activity):
+        points = [
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=running_activity.id,
+                speed=10,
+                timestamp=datetime.datetime.fromtimestamp(t),
+                distance=d,
+                heart_rate=hr,
+                altitude=h,
+            )
+            for t, d, hr, h in [
+                (0, 0, 180, 1),
+                (200, 500, 140, 12),
+                (350, 1000, 150, 10),
+                (460, 1500, 160, 20),
+            ]
+        ]
+        [result] = service.calculate_running_performances(running_activity, points)
+        assert result.effort == {
+            "start": 200,
+            "end": 460,
+            "start_distance": 500,
+            "end_distance": 1500,
+            "start_lat": None,
+            "start_lon": None,
+            "end_lat": None,
+            "end_lon": None,
+            "heart_rate": 150,
+            "ascent": 10,
+        }
+
+    def test_power_interval_keeps_first_winner_without_gps(
+        self, service, cycling_activity
+    ):
+        points = [
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=cycling_activity.id,
+                speed=0,
+                heart_rate=None,
+                timestamp=datetime.datetime.fromtimestamp(i),
+                distance=0,
+                power=power,
+            )
+            for i, power in enumerate([20, 40, 300, 300, 300, 300, 300, 300, 100])
+        ]
+        results = service.calculate_cycling_performances(cycling_activity, points)
+        five = next(p for p in results if p.time.total_seconds() == 5)
+        assert five.power == 300
+        assert five.effort is not None
+        assert (five.effort["start"], five.effort["end"]) == (2, 6)
+        assert five.effort["heart_rate"] is None
+        assert five.effort["ascent"] is None

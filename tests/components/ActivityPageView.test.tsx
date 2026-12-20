@@ -1,5 +1,6 @@
+import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ActivityPageView from "../../src/components/ActivityPageView";
 import type { Activity } from "../../src/types";
@@ -24,12 +25,6 @@ vi.mock("../../src/components/ActivityNotifications", () => ({
 
 vi.mock("../../src/components/LapChart", () => ({
   default: ({ laps }: { laps: unknown[] }) => <div data-testid="lap-chart">{laps.length} laps</div>,
-}));
-
-vi.mock("../../src/components/Performances", () => ({
-  default: ({ performances }: { performances: unknown[] }) => (
-    <div data-testid="performances">{performances.length} performances</div>
-  ),
 }));
 
 vi.mock("../../src/components/PowerPerformances", () => ({
@@ -57,7 +52,11 @@ const createQueryClient = () =>
 
 const renderWithProviders = (ui: React.ReactElement) => {
   const queryClient = createQueryClient();
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
 };
 
 const createMockActivity = (overrides: Partial<Activity> = {}): Activity =>
@@ -163,7 +162,43 @@ describe("ActivityPageView", () => {
 
     renderWithProviders(<ActivityPageView data={activity} />);
 
-    expect(screen.getByTestId("performances")).toHaveTextContent("2 performances");
+    expect(screen.getByRole("button", { name: /1 km/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /5 km/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("Reprocess the original FIT file");
+    fireEvent.click(screen.getByRole("button", { name: "Full activity" }));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("compares a selected run against the previous record and shows its measured interval", () => {
+    const activity = createMockActivity({
+      previous_bests: [{ target: 5000, value: 1465 }],
+      performances: [
+        {
+          distance: 5000,
+          time: "PT23M53S",
+          activity_id: "run",
+          effort: {
+            start: 1530,
+            end: 2963,
+            start_distance: 5190,
+            end_distance: 10190,
+            start_lat: null,
+            start_lon: null,
+            end_lat: null,
+            end_lon: null,
+            heart_rate: 149,
+            ascent: 40,
+          },
+        },
+      ],
+    });
+    renderWithProviders(<ActivityPageView data={activity} />);
+    const button = screen.getByRole("button", { name: /0:32 faster/ });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    const detail = screen.getByRole("status");
+    expect(detail).toHaveTextContent("25:30 – 49:23");
+    expect(detail).toHaveTextContent("4:47 /km · 149 bpm · 40 m ascent · Previous best 24:25");
   });
 
   it("renders notifications when present", () => {
@@ -200,6 +235,7 @@ describe("ActivityPageView", () => {
   it("renders power performances for cycling", () => {
     const activity = createMockActivity({
       sport: "cycling",
+      previous_bests: [{ target: 300, value: 240 }],
       performance_power: [
         { time: "PT5M", power: 250, activity_id: "123e4567-e89b-12d3-a456-426614174000" },
         { time: "PT20M", power: 220, activity_id: "123e4567-e89b-12d3-a456-426614174000" },
@@ -208,6 +244,7 @@ describe("ActivityPageView", () => {
 
     renderWithProviders(<ActivityPageView data={activity} />);
 
+    expect(screen.getByRole("button", { name: /5min power 250 W \+10 W/ })).toBeInTheDocument();
     expect(screen.getByTestId("power-performances")).toHaveTextContent("2 power performances");
   });
 

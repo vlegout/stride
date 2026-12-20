@@ -9,6 +9,8 @@ import PowerPerformances from "./PowerPerformances";
 import ActivityCharts from "./ActivityCharts";
 import ActivityZones from "./ActivityZones";
 
+import { useSearchParams } from "react-router-dom";
+import { bestEfforts, targetOf } from "./efforts";
 import { SectionContainer } from "./ui";
 import { processTracePointData } from "../utils";
 import type { Activity } from "../types";
@@ -21,35 +23,40 @@ interface ActivityPageViewProps {
 const ActivityPageView = ({ data }: ActivityPageViewProps) => {
   const { data: zonesData } = useActivityZones(data.id.toString());
 
-  if (!data) {
-    return null;
-  }
-
-  const chartData = data.tracepoints ? processTracePointData(data.tracepoints) : null;
+  const [params, setParams] = useSearchParams();
+  const selected = Number(params.get("effort"));
+  const performances = bestEfforts(data);
+  const effort = performances.find((p) => targetOf(p) === selected)?.effort ?? null;
+  const onSelect = (target: number) => {
+    const next = new URLSearchParams(params);
+    if (target) next.set("effort", String(target));
+    else next.delete("effort");
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
 
   return (
     <Box sx={{ width: "100%" }}>
-      <SectionContainer spacing="compact">
-        <ActivityBox activity={data} isDetailed={true} />
-        {data.notifications && data.notifications.length > 0 && (
-          <ActivityNotifications notifications={data.notifications} />
-        )}
-      </SectionContainer>
-
-      <SectionContainer maxWidth={{ xs: "100%", sm: "600px", md: "500px" }} centered>
-        <LapChart laps={data.laps || []} sport={data.sport} />
-      </SectionContainer>
-
-      <SectionContainer maxWidth={{ xs: "100%", sm: "500px", md: "400px" }} centered>
-        <Performances performances={data.performances || []} />
-      </SectionContainer>
-
-      {data.sport === "cycling" && (
-        <SectionContainer maxWidth="100%" spacing="compact">
-          <PowerPerformances performances={data.performance_power || []} />
+      <ActivityBox activity={data} isDetailed />
+      <Performances performances={performances} activity={data} selected={selected} onSelect={onSelect} />
+      {!performances.length && !!data.notifications?.length && (
+        <ActivityNotifications notifications={data.notifications} />
+      )}
+      {!!data.tracepoints?.length && (
+        <ActivityCharts
+          key={data.id}
+          chartData={processTracePointData(data.tracepoints)}
+          activity={data}
+          effort={effort}
+        />
+      )}
+      {!!data.laps?.length && (
+        <SectionContainer maxWidth={{ xs: "100%", sm: "600px" }} centered>
+          <LapChart laps={data.laps} sport={data.sport} />
         </SectionContainer>
       )}
-
+      {data.sport === "cycling" && data.performance_power?.some((p) => p.power > 0) && (
+        <PowerPerformances performances={data.performance_power} showTable={false} />
+      )}
       {zonesData && (
         <Box sx={{ width: "100%", px: 2 }}>
           <Grid container spacing={2} sx={{ justifyContent: "center", maxWidth: "1200px", margin: "0 auto" }}>
@@ -79,8 +86,6 @@ const ActivityPageView = ({ data }: ActivityPageViewProps) => {
           </Grid>
         </Box>
       )}
-
-      {chartData && <ActivityCharts chartData={chartData} />}
     </Box>
   );
 };
