@@ -1,8 +1,11 @@
+import logging
 import os
+import time
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool, text
+from sqlalchemy import Connection, Engine, engine_from_config, pool, text
+from sqlalchemy.exc import OperationalError
 
 # Import our models for autogenerate support
 from sqlmodel import SQLModel
@@ -26,6 +29,9 @@ if config.config_file_name is not None:
 target_metadata = SQLModel.metadata
 
 MIGRATION_LOCK_ID = 7_386_120_455
+RETRY_INTERVAL = 5
+STARTUP_TIMEOUT = 60
+logger = logging.getLogger("alembic.env")
 
 # other values from the config, defined by the needs of env.py,
 # can be acquired:
@@ -57,6 +63,51 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def is_transient_connection_error(error: OperationalError) -> bool:
+    code = getattr(error.orig, "pgcode", None)
+    if code:
+        return code in {"57P03", "08001", "08006"}
+
+    # libpq can omit the SQLSTATE when PostgreSQL rejects the initial handshake.
+    message = str(error.orig).lower()
+    return any(
+        reason in message
+        for reason in (
+            "database system is starting up",
+            "database system is in recovery mode",
+            "database system is not yet accepting connections",
+            "connection refused",
+            "connection timed out",
+            "timeout expired",
+        )
+    )
+
+
+def open_connection(engine: Engine) -> Connection:
+    if (
+        engine.dialect.name != "postgresql"
+        or "wait_for_db" not in context.get_x_argument()
+    ):
+        return engine.connect()
+
+    deadline = time.monotonic() + STARTUP_TIMEOUT
+    while True:
+        try:
+            return engine.connect()
+        except OperationalError as error:
+            remaining = deadline - time.monotonic()
+            if remaining <= RETRY_INTERVAL or not is_transient_connection_error(error):
+                raise
+            logger.warning(
+                "PostgreSQL is unavailable. Retrying in %ds (%.0fs remaining).",
+                RETRY_INTERVAL,
+                remaining,
+            )
+            time.sleep(RETRY_INTERVAL)
+            if time.monotonic() >= deadline:
+                raise
+
+
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode.
 
@@ -70,7 +121,7 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
 
-    with connectable.connect() as connection:
+    with open_connection(connectable) as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
 
         with context.begin_transaction():
