@@ -17,12 +17,16 @@ from api.services.profile import ProfileService
 
 
 def get_week_timezone(week_zone: str | None = None) -> ZoneInfo | None:
-    if week_zone is None:
+    return get_timezone(week_zone)
+
+
+def get_timezone(timezone: str | None = None) -> ZoneInfo | None:
+    if timezone is None:
         return None
     try:
-        return ZoneInfo(week_zone)
+        return ZoneInfo(timezone)
     except ValueError, ZoneInfoNotFoundError:
-        raise HTTPException(422, "Invalid week timezone") from None
+        raise HTTPException(422, "Invalid timezone") from None
 
 
 def get_session():

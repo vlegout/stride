@@ -5,6 +5,7 @@ import os
 import unittest
 import uuid
 from unittest.mock import MagicMock, Mock, patch
+from zoneinfo import ZoneInfo
 
 from api.app import app
 from api.auth import create_token_response
@@ -1088,6 +1089,22 @@ class TestReadProfile(_AuthenticatedTestCase):
         data = response.json()
         self.assertEqual(data["n_activities"], 10)
         self.assertEqual(data["run_n_activities"], 5)
+        self.assertIsNone(mock_service.get_user_profile.call_args.kwargs["tz"])
+
+        response = self.client.get(
+            "/profile/?timezone=Europe%2FParis", headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            mock_service.get_user_profile.call_args.kwargs["tz"],
+            ZoneInfo("Europe/Paris"),
+        )
+
+    def test_invalid_profile_timezone(self):
+        response = self.client.get(
+            "/profile/?timezone=Invalid", headers=self.auth_headers
+        )
+        self.assertEqual(response.status_code, 422)
 
 
 class TestBestPerformances(_AuthenticatedTestCase):

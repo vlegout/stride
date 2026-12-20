@@ -404,6 +404,11 @@ describe("API", () => {
   });
 
   describe("fetchProfile", () => {
+    it("encodes the local timezone for yearly totals", async () => {
+      mockedAxios.get.mockResolvedValue({ data: createMockProfile() });
+      await api.fetchProfile("Europe/Paris");
+      expect(mockedAxios.get).toHaveBeenCalledWith("/profile/?timezone=Europe%2FParis", expect.anything());
+    });
     it("should fetch user profile", async () => {
       const mockProfile = createMockProfile();
       mockedAxios.get.mockResolvedValue({ data: mockProfile });

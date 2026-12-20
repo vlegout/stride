@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateActivityQueries } from "../hooks/useActivityData";
 import { useNavigate } from "react-router-dom";
 import { Box, Button, Alert, CircularProgress } from "@mui/material";
 import JSZip from "jszip";
@@ -21,9 +22,7 @@ const Upload = () => {
     mutationFn: ({ file, title, race }: { file: File; title: string; race: boolean }) =>
       uploadActivity(file, title, race),
     onSuccess: (activity) => {
-      for (const key of ["activities", "weeks", "fitness", "homeActivities", "best", "powerProfile", "activityId"]) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      invalidateActivityQueries(queryClient);
       navigate(`/activities/${activity.id}`);
     },
     onError: (error: AxiosError<{ detail: string }>) => {

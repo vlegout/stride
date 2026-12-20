@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { invalidateActivityQueries } from "../hooks/useActivityData";
 import { useNavigate } from "react-router-dom";
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Alert, CircularProgress } from "@mui/material";
 import type { AxiosError } from "axios";
@@ -26,9 +27,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   const updateMutation = useMutation({
     mutationFn: (updates: ActivityUpdate) => updateActivity(activity.id, updates),
     onSuccess: () => {
-      for (const key of ["activities", "weeks", "fitness", "homeActivities", "best", "powerProfile", "activityId"]) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      invalidateActivityQueries(queryClient);
 
       onClose();
       setError(null);
@@ -41,9 +40,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   const deleteMutation = useMutation({
     mutationFn: () => deleteActivity(activity.id),
     onSuccess: () => {
-      for (const key of ["activities", "weeks", "fitness", "homeActivities", "best", "powerProfile", "activityId"]) {
-        queryClient.invalidateQueries({ queryKey: [key] });
-      }
+      invalidateActivityQueries(queryClient);
 
       onClose();
       setError(null);

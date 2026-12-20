@@ -37,7 +37,10 @@ class TestProfileService:
         mock_exec_overall.one.return_value = mock_overall_result
 
         mock_exec_yearly = Mock()
-        mock_exec_yearly.all.return_value = [mock_yearly_result]
+        mock_exec_yearly.all.return_value = [
+            (2011, "swimming", 2, 3000.0),
+            mock_yearly_result,
+        ]
 
         mock_exec_zones = Mock()
         mock_exec_zones.all.return_value = [mock_zone]
@@ -55,7 +58,8 @@ class TestProfileService:
         assert profile.cycling_total_distance == 50000.0
         assert profile.swimming_n_activities == 2
         assert profile.swimming_total_distance == 3000.0
-        assert len(profile.years) > 0
+        assert profile.years[0].year == 2011
+        assert profile.years[0].statistics[2].total_distance == 3000.0
         assert len(profile.zones) == 1
 
     def test_get_user_profile_no_activities(self, service, mock_session):

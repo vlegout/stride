@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
 import { fetchActivity } from "../api";
 
 export const useActivityData = (activityId: string) => {
@@ -7,3 +7,10 @@ export const useActivityData = (activityId: string) => {
     queryFn: async () => fetchActivity(activityId),
   });
 };
+
+export function invalidateActivityQueries(client: QueryClient) {
+  const keys = ["activities", "weeks", "profile", "fitness", "homeActivities", "best", "powerProfile", "activityId"];
+  for (const key of keys) {
+    client.invalidateQueries({ queryKey: [key] });
+  }
+}

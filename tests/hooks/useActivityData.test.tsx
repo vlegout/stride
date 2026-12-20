@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useActivityData } from "../../src/hooks/useActivityData";
+import { invalidateActivityQueries, useActivityData } from "../../src/hooks/useActivityData";
 import * as api from "../../src/api";
 import { createMockActivity } from "../mocks/apiMocks";
 
@@ -84,4 +84,13 @@ describe("useActivityData", () => {
     expect(api.fetchActivity).toHaveBeenCalledWith("1");
     expect(api.fetchActivity).toHaveBeenCalledWith("2");
   });
+});
+
+it("refreshes cached profile totals and fitness when a workout changes", () => {
+  const client = new QueryClient();
+  for (const key of ["profile", "fitness", "currentUser"]) client.setQueryData([key, "user-1", "Europe/Paris"], {});
+  invalidateActivityQueries(client);
+  for (const key of ["profile", "fitness"])
+    expect(client.getQueryState([key, "user-1", "Europe/Paris"])?.isInvalidated).toBe(true);
+  expect(client.getQueryState(["currentUser", "user-1", "Europe/Paris"])?.isInvalidated).toBe(false);
 });
