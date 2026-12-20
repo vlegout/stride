@@ -67,6 +67,42 @@ test.describe("Activities Page", () => {
     await expect(page.getByRole("button", { name: "Apply filters" })).toBeInViewport();
   });
 
+  test("shows a saved achievement alongside a previous-best comparison on mobile", async ({ page }) => {
+    const run = workouts[0];
+    const activity_id = run.id;
+    const effort = { activity_id, distance: 5000, time: "PT20M" };
+    const award = {
+      id: "550e8400-e29b-41d4-a716-446655440000",
+      activity_id,
+      type: "best_effort_all_time",
+      distance: effort.distance,
+      duration: effort.time,
+      power: null,
+      achievement_year: null,
+      rank: 1,
+      message: "",
+      created_at: "2024-01-29T10:00:00Z",
+    };
+    await page.route(`**/activities/${activity_id}/`, (r) =>
+      r.fulfill({
+        json: {
+          ...run,
+          performances: [effort],
+          previous_bests: [{ target: 5000, value: 1230 }],
+          notifications: [award],
+        },
+      }),
+    );
+    await page.route(`**/activities/${activity_id}/zones/`, (r) => r.fulfill({ json: {} }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: /Morning run #1\b/ }).click();
+    const achievements = page.getByRole("region", { name: "Achievements" });
+    await expect(achievements.getByText("Personal Best 5km in 20min!")).toBeInViewport();
+    await page.getByRole("button", { name: /0:30 faster/ }).click();
+    await expect(page).toHaveURL(/effort=5000/);
+    await expect(achievements.getByRole("listitem")).toHaveCount(1);
+  });
+
   test("restores list position on return from a workout", async ({ page }) => {
     const activity = workouts[20];
     await page.route(`**/activities/${activity.id}/`, (r) => r.fulfill({ json: activity }));

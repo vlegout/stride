@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import ActivityPageView from "../../src/components/ActivityPageView";
-import type { Activity } from "../../src/types";
+import type { Activity, Notification } from "../../src/types";
 
 vi.mock("../../src/hooks", () => ({
   useActivityZones: vi.fn(() => ({
@@ -15,12 +15,6 @@ vi.mock("../../src/hooks", () => ({
 
 vi.mock("../../src/components/ActivityBox", () => ({
   default: ({ activity }: { activity: Activity }) => <div data-testid="activity-box">{activity.title}</div>,
-}));
-
-vi.mock("../../src/components/ActivityNotifications", () => ({
-  default: ({ notifications }: { notifications: unknown[] }) => (
-    <div data-testid="activity-notifications">{notifications.length} notifications</div>
-  ),
 }));
 
 vi.mock("../../src/components/LapChart", () => ({
@@ -201,35 +195,65 @@ describe("ActivityPageView", () => {
     expect(detail).toHaveTextContent("4:47 /km · 149 bpm · 40 m ascent · Previous best 24:25");
   });
 
-  it("renders notifications when present", () => {
+  const award: Notification = {
+    id: "550e8400-e29b-41d4-a716-446655440000",
+    activity_id: "123e4567-e89b-12d3-a456-426614174000",
+    type: "best_effort_all_time",
+    distance: 5000,
+    duration: "PT20M",
+    power: null,
+    achievement_year: null,
+    rank: 1,
+    message: "",
+    created_at: "2024-01-01T00:00:00Z",
+  };
+
+  it("shows all achievements before selecting an effort, even with a previous record", () => {
     const activity = createMockActivity({
+      previous_bests: [{ target: 5000, value: 1230 }],
+      performances: [{ distance: 5000, time: "PT20M", activity_id: award.activity_id }],
       notifications: [
+        award,
         {
-          id: "550e8400-e29b-41d4-a716-446655440000",
-          activity_id: "123e4567-e89b-12d3-a456-426614174000",
-          type: "best_effort_all_time" as const,
-          distance: 5000,
-          duration: null,
-          power: null,
-          achievement_year: null,
-          rank: null,
-          message: "New personal best!",
-          created_at: "2024-01-01T00:00:00Z",
+          ...award,
+          id: "second",
+          type: "best_effort_yearly",
+          distance: 1000,
+          duration: "PT3M45S",
+          rank: 2,
+          achievement_year: 2024,
         },
       ],
     });
-
     renderWithProviders(<ActivityPageView data={activity} />);
-
-    expect(screen.getByTestId("activity-notifications")).toHaveTextContent("1 notifications");
+    expect(screen.getByText("Personal Best 5km in 20min!")).toBeVisible();
+    expect(screen.getByText("2nd Best 1km in 3min 45s of 2024!")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /0:30 faster/ }));
+    expect(screen.getByText("Personal Best 5km in 20min!")).toBeVisible();
   });
 
-  it("does not render notifications when empty", () => {
-    const activity = createMockActivity({ notifications: [] });
-
+  it("shows cycling awards alongside power comparisons", () => {
+    const activity = createMockActivity({
+      sport: "cycling",
+      previous_bests: [{ target: 300, value: 260 }],
+      performance_power: [{ time: "PT5M", power: 250, activity_id: award.activity_id }],
+      notifications: [
+        { ...award, type: "best_effort_yearly", achievement_year: 2024, distance: null, duration: "PT5M", power: 250 },
+      ],
+    });
     renderWithProviders(<ActivityPageView data={activity} />);
+    expect(screen.getByText("Best Power 5min of 2024: 250W!")).toBeVisible();
+    expect(screen.getByRole("button", { name: /5min power 250 W −10 W/ })).toBeVisible();
+  });
 
-    expect(screen.queryByTestId("activity-notifications")).not.toBeInTheDocument();
+  it("shows achievements without best efforts", () => {
+    renderWithProviders(<ActivityPageView data={createMockActivity({ notifications: [award] })} />);
+    expect(screen.getByText("Personal Best 5km in 20min!")).toBeVisible();
+  });
+
+  it("omits the achievements section for workouts without awards", () => {
+    renderWithProviders(<ActivityPageView data={createMockActivity({ notifications: [] })} />);
+    expect(screen.queryByRole("heading", { name: /Achievements/ })).not.toBeInTheDocument();
   });
 
   it("renders power performances for cycling", () => {
