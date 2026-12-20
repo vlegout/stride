@@ -179,6 +179,7 @@ class ActivityPublicWithoutTracepoints(ActivityBase):
     performances: list[Performance] = []
     performance_power: list[PerformancePower] = []
     notification_count: int = 0
+    route: list[tuple[float, float]] = []
 
 
 class Pagination(BaseModel):
@@ -187,7 +188,17 @@ class Pagination(BaseModel):
     total: int = 10
 
 
+class ActivityTotals(BaseModel):
+    count: int
+    distance: float
+    duration: float
+    ascent: float
+    tss: float
+
+
 class ActivityList(BaseModel):
+    totals: ActivityTotals | None = None
+    previous: ActivityTotals | None = None
     activities: list[ActivityPublic | ActivityPublicWithoutTracepoints] = []
     pagination: Pagination = Pagination()
 

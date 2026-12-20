@@ -78,7 +78,7 @@ function TrainingOverview({ calendar }: { calendar: WeeklyActivitySummary[] }) {
           <Typography variant="h5" component="h2">
             Training calendar
           </Typography>
-          <Button component={Link} to="/weeks" size="small" sx={{ color: "#a53b0e" }}>
+          <Button component={Link} to="/activities?view=weekly" size="small" sx={{ color: "#a53b0e" }}>
             Training log →
           </Button>
         </Box>

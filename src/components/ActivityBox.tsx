@@ -8,13 +8,16 @@ import { clock, formatDateTime, formatDistance, formatSpeed } from "../utils";
 import ActivityLogo from "./ActivityLogo";
 import EditActivityModal from "./EditActivityModal";
 
-export function ActivityRow({
+export function RoutePreview({
   activity: a,
+  small = false,
 }: {
-  activity: WeeklyActivitySummary & Pick<Activity, "notifications" | "notification_count" | "tracepoints">;
+  activity: Pick<Activity, "sport" | "tracepoints" | "route">;
+  small?: boolean;
 }) {
-  const points = a.tracepoints?.flatMap((p) => (p.lat != null && p.lon != null ? [[p.lon, -p.lat]] : [])) ?? [];
-  const count = a.notifications?.length || a.notification_count;
+  const points = a.route?.length
+    ? a.route.map(([lon, lat]) => [lon, -lat])
+    : (a.tracepoints?.flatMap((p) => (p.lat != null && p.lon != null ? [[p.lon, -p.lat]] : [])) ?? []);
   const xs = points.map((p) => p[0]),
     ys = points.map((p) => p[1]);
   const x = Math.min(...xs),
@@ -23,6 +26,50 @@ export function ActivityRow({
   const path = points.map(([lon, lat]) => [(lon - x) * skew, lat - y]);
   const width = (Math.max(...xs) - x) * skew,
     height = Math.max(...ys) - y;
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        width: small ? 58 : { xs: 54, sm: 88 },
+        height: small ? 44 : { xs: 54, sm: 66 },
+        flexShrink: 0,
+        bgcolor: "#eff3f6",
+        borderRadius: 1.5,
+      }}
+    >
+      {points.length > 1 && width > 0 && height > 0 ? (
+        <svg
+          role="img"
+          aria-label={`${a.sport} route`}
+          width="84%"
+          height="80%"
+          viewBox={`0 0 ${width} ${height}`}
+          style={{ overflow: "visible" }}
+        >
+          <polyline
+            points={path.join(" ")}
+            fill="none"
+            stroke="#2869ac"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : (
+        <ActivityLogo sport={a.sport} width={28} />
+      )}
+    </Box>
+  );
+}
+
+export function ActivityRow({
+  activity: a,
+}: {
+  activity: WeeklyActivitySummary & Pick<Activity, "notifications" | "notification_count" | "tracepoints" | "route">;
+}) {
+  const count = a.notifications?.length || a.notification_count;
   return (
     <Box
       component={Link}
@@ -39,40 +86,7 @@ export function ActivityRow({
         "& + &": { borderTop: "1px solid", borderColor: "divider" },
       }}
     >
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          width: { xs: 54, sm: 88 },
-          height: { xs: 54, sm: 66 },
-          flexShrink: 0,
-          bgcolor: "#eff3f6",
-          borderRadius: 1.5,
-        }}
-      >
-        {points.length > 1 && width > 0 && height > 0 ? (
-          <svg
-            role="img"
-            aria-label={`${a.sport} route`}
-            width="84%"
-            height="80%"
-            viewBox={`0 0 ${width} ${height}`}
-            style={{ overflow: "visible" }}
-          >
-            <polyline
-              points={path.join(" ")}
-              fill="none"
-              stroke="#2869ac"
-              strokeWidth="2"
-              strokeLinejoin="round"
-              vectorEffect="non-scaling-stroke"
-            />
-          </svg>
-        ) : (
-          <ActivityLogo sport={a.sport} width={28} />
-        )}
-      </Box>
+      <RoutePreview activity={a} />
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="caption" sx={{ textTransform: "capitalize" }}>
           {a.sport} ·{" "}

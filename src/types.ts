@@ -105,7 +105,7 @@ export const Activity = type({
   fit: "string",
 
   title: "string",
-  description: "string",
+  description: "string | null",
 
   sport: Sport,
   device: "string",
@@ -121,8 +121,8 @@ export const Activity = type({
 
   avg_speed: "number | null",
 
-  avg_heart_rate: "number",
-  max_heart_rate: "number",
+  avg_heart_rate: "number | null",
+  max_heart_rate: "number | null",
 
   avg_cadence: "number | null",
   max_cadence: "number | null",
@@ -153,6 +153,7 @@ export const Activity = type({
 
   laps: Lap.array().optional(),
   tracepoints: TracePoint.array().optional(),
+  route: type(["number", "number"]).array().optional(),
   performances: Performance.array().optional(),
   previous_bests: type({ target: "number", value: "number" }).array().optional(),
   performance_power: PowerPerformance.array().optional(),
@@ -174,7 +175,18 @@ export const Pagination = type({
 });
 export type Pagination = typeof Pagination.infer;
 
+const ActivityTotals = type({
+  count: "number",
+  distance: "number",
+  duration: "number",
+  ascent: "number",
+  tss: "number",
+});
+export type ActivityTotals = typeof ActivityTotals.infer;
+
 export const ActivitiesResponse = type({
+  totals: ActivityTotals.or("null").optional(),
+  previous: ActivityTotals.or("null").optional(),
   activities: Activity.array(),
   pagination: Pagination,
 });

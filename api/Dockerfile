@@ -18,7 +18,7 @@ FROM python:3.15-alpine
 
 WORKDIR /code
 
-RUN apk add --no-cache libpq libgcc
+RUN apk add --no-cache libpq libgcc tzdata
 
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
 COPY --from=builder /code/.venv /code/.venv

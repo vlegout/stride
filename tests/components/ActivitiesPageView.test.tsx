@@ -1,124 +1,169 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import ActivitiesPageView from "../../src/components/ActivitiesPageView";
-import type { Sport } from "../../src/types";
+import { MemoryRouter } from "react-router-dom";
+import { DateTime } from "luxon";
+import ActivitiesPage from "../../src/pages/Activities";
+import { fetchActivityLog } from "../../src/api";
+import { readLog } from "../../src/activityLog";
+import { useActivitiesStore, defaultColumns } from "../../src/store";
+import { createMockActivity, createMockActivitiesResponse } from "../mocks/apiMocks";
 
-vi.mock("../../src/components/ActivitiesTable", () => ({
-  default: () => <div data-testid="activities-table">Activities Table</div>,
-}));
+vi.mock("../../src/api", () => ({ fetchActivityLog: vi.fn() }));
 
-const createQueryClient = () =>
-  new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: false,
-      },
-    },
-  });
-
-const renderWithProviders = (ui: React.ReactElement) => {
-  const queryClient = createQueryClient();
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+const run = createMockActivity({
+  start_time: DateTime.local(2024, 1, 11, 7).toSeconds(),
+  race: true,
+  notification_count: 2,
+  route: [
+    [1, 2],
+    [2, 3],
+  ],
+});
+const swim = createMockActivity({
+  id: "95a760fa-1f54-5db9-b924-8e86129422bc",
+  sport: "swimming",
+  title: "Pool session",
+  total_distance: 1000,
+  start_time: DateTime.local(2024, 1, 12, 8).toSeconds(),
+});
+const data = {
+  ...createMockActivitiesResponse([swim, run], 1, 32),
+  totals: { count: 32, duration: 5400, distance: 70000, tss: 400, ascent: 0 },
 };
+function show(path = "/activities") {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[path]}>
+        <ActivitiesPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+const request = () => new URLSearchParams(vi.mocked(fetchActivityLog).mock.lastCall?.[0]);
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 
-describe("ActivitiesPageView", () => {
-  const defaultProps = {
-    sport: undefined as Sport | undefined,
-    distance: [0, 100] as [number, number],
-    race: false,
-    onSportChange: vi.fn(),
-    onDistanceChange: vi.fn(),
-    onRaceChange: vi.fn(),
-  };
-
+describe("Activity log", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    useActivitiesStore.setState({ view: "list", columns: defaultColumns });
+    vi.mocked(fetchActivityLog).mockReset().mockResolvedValue(data);
   });
+  afterEach(cleanup);
 
-  afterEach(() => {
-    cleanup();
+  it("uses the filtered totals, not the current page, and links the entire workout", async () => {
+    show();
+    expect(await screen.findByText("70.00 km")).toBeVisible();
+    expect(screen.getByRole("link", { name: /Morning Run/ })).toHaveAttribute("href", `/activities/${run.id}`);
+    expect(screen.getByLabelText("running route")).toBeVisible();
+    expect(screen.getByLabelText("2 achievements")).toBeVisible();
+    click(/Week 2 /);
+    expect(screen.queryByText("Pool session")).toBeNull();
+    click(/Week 2 /);
+    expect(screen.getByText("Pool session")).toBeVisible();
   });
-
-  it("renders the page header", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} />);
-
-    expect(screen.getByText("Activities")).toBeInTheDocument();
+  it("paginates and resets the page when changing sort", async () => {
+    show();
+    await screen.findByText("Morning Run");
+    click("Go to page 2");
+    await waitFor(() => expect(request().get("page")).toBe("2"));
+    fireEvent.click(await screen.findByRole("button", { name: "Duration" }));
+    await waitFor(() => expect(request().get("order_by")).toBe("total_timer_time"));
+    expect(request().get("page")).toBe("1");
+    expect(screen.queryByRole("button", { name: /Week 2 / })).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Duration" }));
+    await waitFor(() => expect(request().get("order")).toBe("asc"));
   });
-
-  it("renders sport filter with label", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} />);
-
-    expect(screen.getByLabelText("Sport")).toBeInTheDocument();
+  it("changes metric columns and restores defaults", async () => {
+    show();
+    await screen.findByText("Morning Run");
+    click("Choose columns");
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Avg HR" }));
+    fireEvent.click(screen.getByRole("menuitemcheckbox", { name: "Avg power" }));
+    expect(screen.getAllByText("250 W")).toHaveLength(2);
+    fireEvent.click(screen.getByText("Restore defaults"));
+    expect(screen.queryByText("250 W")).toBeNull();
   });
-
-  it("renders race checkbox", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} />);
-
-    expect(screen.getByText("Race")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox")).toBeInTheDocument();
+  it("keeps all filters across weekly and calendar views", async () => {
+    show(
+      "/activities?q=hill%26track&sport=running&min_distance=100&max_duration=90&type=race&achievements=true&min_tss=35&from=2024-01-01&to=2024-01-31",
+    );
+    await screen.findByText("Morning Run");
+    click("Weekly");
+    await waitFor(() => expect(request().has("week_zone")).toBe(true));
+    expect(await screen.findByText(/6.00 km · 1:00:00 · 130 TSS/)).toBeVisible();
+    expect(screen.getByText(/Avg. 3.00 km/)).toBeVisible();
+    click("Calendar");
+    await screen.findByText("January 2024");
+    expect(Object.fromEntries(request())).toMatchObject({
+      q: "hill&track",
+      sport: "running",
+      min_distance: "100",
+      max_duration: "90",
+      race: "true",
+      achievements: "true",
+      min_tss: "35",
+    });
+    expect(request().has("week_zone")).toBe(false);
+    expect(request().has("preview")).toBe(false);
+    expect(screen.getByLabelText("Previous month")).toBeDisabled();
+    click(/11 Jan 2024.*Morning Run/);
+    expect(screen.getByText("Morning Run")).toBeVisible();
+    expect(screen.queryByText("Pool session")).toBeNull();
+    click("Clear all");
+    await waitFor(() => expect(request().has("sport")).toBe(false));
   });
-
-  it("renders distance slider", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} />);
-
-    expect(screen.getByText("Distance")).toBeInTheDocument();
-    const sliders = screen.getAllByRole("slider");
-    expect(sliders.length).toBeGreaterThan(0);
+  it("compares against the preceding period with the same filters", async () => {
+    vi.mocked(fetchActivityLog).mockResolvedValue({
+      ...data,
+      previous: { ...data.totals, distance: 68000, count: 33 },
+    });
+    show("/activities?from=2024-03-01&to=2024-03-31");
+    expect(await screen.findByText("+2.00 km")).toBeVisible();
+    expect(screen.getByText("−1")).toBeVisible();
+    expect(screen.getByText(/1 Feb 2024 – 29 Feb 2024/)).toBeVisible();
   });
-
-  it("renders activities table", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} />);
-
-    expect(screen.getByTestId("activities-table")).toBeInTheDocument();
+  it("checks input before applying distance and duration filters", async () => {
+    show();
+    click("Filters");
+    const apply = screen.getByRole("button", { name: "Apply filters" });
+    fireEvent.change(screen.getByLabelText("Min distance"), { target: { value: "101" } });
+    fireEvent.change(screen.getByLabelText("Max distance"), { target: { value: "10" } });
+    expect(apply).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Max distance"), { target: { value: "110" } });
+    fireEvent.change(screen.getByLabelText("Min duration"), { target: { value: "60" } });
+    fireEvent.click(screen.getByLabelText("With achievements"));
+    fireEvent.click(apply);
+    await waitFor(() => expect(request().get("min_distance")).toBe("101"));
+    expect(request().get("achievements")).toBe("true");
+    expect(request().get("min_duration")).toBe("60");
   });
-
-  it("calls onRaceChange when checkbox is clicked", () => {
-    const onRaceChange = vi.fn();
-    renderWithProviders(<ActivitiesPageView {...defaultProps} onRaceChange={onRaceChange} />);
-
-    const checkbox = screen.getByRole("checkbox");
-    fireEvent.click(checkbox);
-
-    expect(onRaceChange).toHaveBeenCalledWith(true);
+  it("searches on Enter and clears the query", async () => {
+    show();
+    const search = screen.getByRole("searchbox");
+    fireEvent.change(search, { target: { value: "Nantes & Paris" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(request().get("q")).toBe("Nantes & Paris"));
+    click("Clear all");
+    expect(search).toHaveValue("");
   });
-
-  it("displays race checkbox as checked when race is true", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} race={true} />);
-
-    const checkbox = screen.getByRole("checkbox");
-    expect(checkbox).toBeChecked();
+  it("offers a retry on failure", async () => {
+    vi.mocked(fetchActivityLog).mockRejectedValueOnce(new Error("offline"));
+    show();
+    await screen.findByText("Failed to load activities.");
+    click("Retry");
+    expect(await screen.findByText("Morning Run")).toBeVisible();
   });
-
-  it("displays race checkbox as unchecked when race is false", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} race={false} />);
-
-    const checkbox = screen.getByRole("checkbox");
-    expect(checkbox).not.toBeChecked();
+  it("shows a clear empty state", async () => {
+    vi.mocked(fetchActivityLog).mockResolvedValue(createMockActivitiesResponse());
+    show();
+    expect(await screen.findByText("No activities found.")).toBeVisible();
   });
-
-  it("renders with running sport selected", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} sport="running" />);
-
-    expect(screen.getByText("Activities")).toBeInTheDocument();
-  });
-
-  it("renders with cycling sport selected", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} sport="cycling" />);
-
-    expect(screen.getByText("Activities")).toBeInTheDocument();
-  });
-
-  it("renders with swimming sport selected", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} sport="swimming" />);
-
-    expect(screen.getByText("Activities")).toBeInTheDocument();
-  });
-
-  it("passes distance values to slider", () => {
-    renderWithProviders(<ActivitiesPageView {...defaultProps} distance={[10, 50]} />);
-
-    const sliders = screen.getAllByRole("slider");
-    expect(sliders.length).toBeGreaterThan(0);
+  it("ignores invalid URL options", () => {
+    const result = readLog(new URLSearchParams("sport=fly&sort=bad&page=-1&min_tss=-5&from=x&view=no"), "list");
+    expect(result.sortBy).toBe("start_time");
+    expect(result.page).toBe(1);
+    expect(result.view).toBe("list");
+    expect(result.filters).toMatchObject({ sport: "", min_tss: "", from: "" });
   });
 });

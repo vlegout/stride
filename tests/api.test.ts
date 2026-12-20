@@ -142,6 +142,17 @@ describe("API", () => {
     });
   });
 
+  it("loads every page of a busy calendar month and requests totals once", async () => {
+    const run = createMockActivity();
+    const page = { ...createMockActivitiesResponse([run], 1, 2), pagination: { page: 1, total: 2, per_page: 1 } };
+    mockedAxios.get
+      .mockResolvedValueOnce({ data: page })
+      .mockResolvedValueOnce({ data: { ...page, activities: [createMockActivity({ title: "Second" })] } });
+    const result = await api.fetchActivityLog("summary=true&limit=1&start=1&end=500", true);
+    expect(result.activities.map((a) => a.title)).toEqual(["Morning Run", "Second"]);
+    expect(mockedAxios.get.mock.calls[1][0]).toBe("/activities/?limit=1&start=1&end=500&page=2");
+  });
+
   describe("fetchActivities", () => {
     it("should fetch activities with no params", async () => {
       const mockResponse = createMockActivitiesResponse([], 1, 0);

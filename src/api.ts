@@ -106,6 +106,22 @@ export async function fetchActivities({
   return validateResponse(data, ActivitiesResponseValidator, "fetchActivities");
 }
 
+export async function fetchActivityLog(query: string, calendar: boolean): Promise<ActivitiesResponse> {
+  const params = new URLSearchParams(query);
+  const fetchPage = async () =>
+    validateResponse(await apiCall(`/activities/?${params}`), ActivitiesResponseValidator, "fetchActivityLog");
+  const result = await fetchPage();
+  if (calendar) {
+    const { total, per_page } = result.pagination;
+    params.delete("summary");
+    for (let page = 2; per_page > 0 && (page - 1) * per_page < total; page++) {
+      params.set("page", String(page));
+      result.activities.push(...(await fetchPage()).activities);
+    }
+  }
+  return result;
+}
+
 export async function fetchLastActivities(): Promise<Activity[]> {
   const data = await apiCall("/activities/");
   const ActivityArray = ActivityValidator.array();
