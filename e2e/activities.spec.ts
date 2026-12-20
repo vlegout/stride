@@ -1,5 +1,5 @@
-import { test, expect } from "./coverage";
 import { createMockActivity } from "../tests/mocks/apiMocks";
+import { expect, test } from "./coverage";
 
 const workouts = Array.from({ length: 25 }, (_, i) =>
   createMockActivity({
@@ -72,7 +72,8 @@ test.describe("Activities Page", () => {
     await page.route(`**/activities/${activity.id}/`, (r) => r.fulfill({ json: activity }));
     await page.route(`**/activities/${activity.id}/zones/`, (r) => r.fulfill({ json: {} }));
     const link = page.getByRole("link", { name: /Morning run #21/ });
-    await link.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    // Let Playwright scroll the row into view and wait for it to settle before measuring.
+    await link.click({ trial: true });
     const position = await page.evaluate(() => scrollY);
     expect(position).toBeGreaterThan(500);
     await link.click();
