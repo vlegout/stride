@@ -4,116 +4,98 @@ import {
   Chart as ChartJS,
   CategoryScale,
   LinearScale,
+  BarController,
+  LineController,
   BarElement,
   LineElement,
   PointElement,
-  Title,
   Tooltip,
   Legend,
-  type TooltipItem,
 } from "chart.js";
 import type { WeeklyTSS } from "../types";
 import { colors } from "../colors";
+import { chartHeight, row, summary, weeklyOptions, type WeekSelection } from "./fitness";
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Title, Tooltip, Legend);
+ChartJS.register(
+  CategoryScale,
+  LinearScale,
+  BarController,
+  LineController,
+  BarElement,
+  LineElement,
+  PointElement,
+  Tooltip,
+  Legend,
+);
 
-interface TSSChartProps {
+interface TSSChartProps extends WeekSelection {
   weeklyTss: WeeklyTSS[];
+  history?: WeeklyTSS[];
 }
 
-const calculateRollingAverage = (data: number[], windowSize: number): (number | null)[] => {
-  return data.map((_, index) => {
-    if (index < windowSize - 1) return null;
-    const window = data.slice(index - windowSize + 1, index + 1);
-    return Math.round(window.reduce((sum, val) => sum + val, 0) / windowSize);
+export default function TSSChart({ weeklyTss, history = [], selectedWeek, onSelectWeek }: TSSChartProps) {
+  const dates = weeklyTss.map((w) => w.week_start);
+  const values = weeklyTss.map((w) => w.total_tss);
+  const all = [...history.map((w) => w.total_tss), ...values];
+  const average = values.map((_, i) => {
+    const end = history.length + i + 1;
+    return end < 4 ? null : summary(all.slice(end - 4, end)).average;
   });
-};
-
-const TSSChart = ({ weeklyTss }: TSSChartProps) => {
-  const weeklyTssLabels = weeklyTss.map((week) => week.week_start);
-  const weeklyTssValues = weeklyTss.map((week) => week.total_tss);
-  const rollingAverage = calculateRollingAverage(weeklyTssValues, 4);
-
-  const weeklyTssChartData = {
-    labels: weeklyTssLabels,
-    datasets: [
-      {
-        type: "bar" as const,
-        label: "Weekly TSS",
-        data: weeklyTssValues,
-        backgroundColor: colors.chart.primary,
-        order: 2,
-      },
-      {
-        type: "line" as const,
-        label: "4-Week Average",
-        data: rollingAverage,
-        borderColor: colors.chart.overall,
-        backgroundColor: colors.chart.overallLight,
-        borderWidth: 2,
-        pointRadius: 0,
-        tension: 0.3,
-        order: 1,
-      },
-    ],
-  };
-
-  const weeklyTssChartOptions = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        display: true,
-        position: "top" as const,
-      },
-      title: {
-        display: true,
-        text: "Weekly Training Stress Score",
-      },
-      tooltip: {
-        callbacks: {
-          title: (context: TooltipItem<"bar" | "line">[]) => context[0].label || "",
-          label: (context: TooltipItem<"bar" | "line">) => {
-            const label = context.dataset.label || "";
-            if (context.parsed.y === null) return "";
-            return `${label}: ${context.parsed.y}`;
-          },
-        },
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: "TSS",
-        },
-      },
-      x: {
-        title: {
-          display: true,
-          text: "Week",
-        },
-        ticks: {
-          maxTicksLimit: 10,
-        },
-      },
-    },
-  };
-
+  const selected = selectedWeek ?? dates[dates.length - 1];
+  const { peak, average: mean } = summary(values);
+  const options = weeklyOptions(dates, "", (v) => `${Math.round(v)} TSS`, onSelectWeek);
+  options.scales.y.stacked = false;
   return (
-    <Box>
-      <Box sx={{ mb: 3 }}>
-        <Typography variant="h6" gutterBottom>
-          Weekly Training Stress Score
+    <>
+      <Box sx={{ ...row, minHeight: 34 }}>
+        <Typography variant="h6" component="h3">
+          Training load
+        </Typography>
+        <Typography variant="caption" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+          <Box component="span" sx={{ width: 16, height: 2, bgcolor: colors.chart.overall }} />
+          4-week average
         </Typography>
       </Box>
-
-      <Box sx={{ height: 400, width: "100%" }}>
-        <Chart type="bar" data={weeklyTssChartData} options={weeklyTssChartOptions} />
+      <Box sx={{ ...chartHeight, cursor: onSelectWeek ? "pointer" : "auto" }}>
+        <Chart
+          type="bar"
+          role="img"
+          aria-label="Weekly training stress score and four-week average"
+          data={{
+            labels: dates,
+            datasets: [
+              {
+                type: "bar",
+                label: "Weekly load",
+                data: values,
+                backgroundColor: dates.map((d) => (d === selected ? colors.primary : "#ffb395")),
+                order: 2,
+                maxBarThickness: 42,
+                borderRadius: 3,
+              },
+              {
+                type: "line",
+                label: "4-week average",
+                data: average,
+                borderColor: colors.chart.overall,
+                borderWidth: 2,
+                pointRadius: dates.length < 15 ? 3 : 0,
+                order: 1,
+              },
+            ],
+          }}
+          options={options}
+        />
       </Box>
-    </Box>
+      <Box sx={{ ...row, mt: 1.75 }}>
+        <Typography variant="body2">
+          Peak {Math.round(peak)} · Avg {mean} TSS
+        </Typography>
+        <Typography variant="body2">4-week avg {average[dates.indexOf(selected)] ?? "—"}</Typography>
+      </Box>
+      <Typography variant="caption" color="text.secondary">
+        Only workouts with a Training Stress Score contribute.
+      </Typography>
+    </>
   );
-};
-
-export default TSSChart;
+}

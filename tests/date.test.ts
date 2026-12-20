@@ -65,6 +65,12 @@ describe("date utils", () => {
   });
 
   describe("filterDataByDateRange", () => {
+    it("includes today and the previous 29 local days only", () => {
+      vi.setSystemTime(new Date(2024, 0, 15, 0, 1));
+      const days = ["2023-12-16", "2023-12-17", "2024-01-15", "2024-01-16"].map((date) => ({ date }));
+      expect(filterDataByDateRange(days, "30d")).toEqual(days.slice(1, 3));
+    });
+
     const mockData = [
       { id: 1, date: "2024-01-14", value: 10 }, // 1 day ago
       { id: 2, date: "2024-01-13", value: 20 }, // 2 days ago

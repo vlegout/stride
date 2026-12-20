@@ -117,9 +117,11 @@ def calculate_activity_score(activity, sport_filter=None):
     return activity_score
 
 
-def calculate_fitness_and_weekly_data(session: Session, user_id: str):
+def calculate_fitness_and_weekly_data(
+    session: Session, user_id: str, *, tz: datetime.tzinfo | None = None
+):
     """Calculate fitness scores and weekly metrics for a user over the past 5 years"""
-    end_date = datetime.datetime.now()
+    end_date = datetime.datetime.now(tz)
     output_days = 365 * 5
     total_days = output_days + 42
     start_date = end_date - datetime.timedelta(days=total_days)
@@ -205,7 +207,7 @@ def calculate_fitness_and_weekly_data(session: Session, user_id: str):
     weekly_running_data = []
     weekly_cycling_data = []
     weekly_swimming_data = []
-    current_date = datetime.datetime.now()
+    current_date = end_date
 
     for weeks_back in range(260):
         week_start = current_date - datetime.timedelta(weeks=weeks_back)
@@ -425,9 +427,15 @@ def update_ftp_for_date(session: Session, user_id: str, date: datetime.date) -> 
         session.commit()
 
 
-def calculate_weekly_zone_data(session: Session, user_id: str, weeks: int = 260):
+def calculate_weekly_zone_data(
+    session: Session,
+    user_id: str,
+    weeks: int = 260,
+    *,
+    tz: datetime.tzinfo | None = None,
+):
     """Calculate weekly zone data for heart rate, pace, and power zones"""
-    current_date = datetime.datetime.now()
+    current_date = datetime.datetime.now(tz)
 
     # Get user's zones
     user_zones = session.exec(select(Zone).where(Zone.user_id == user_id)).all()

@@ -1,3 +1,4 @@
+import { DateTime } from "luxon";
 import type { DateRangeOption } from "../components/DateSelector";
 
 export const getDaysFromRange = (range: DateRangeOption): number => {
@@ -39,13 +40,12 @@ export const getWeeksFromRange = (range: DateRangeOption): number => {
 };
 
 export const filterDataByDateRange = <T extends { date: string }>(data: T[], range: DateRangeOption): T[] => {
-  const days = getDaysFromRange(range);
-  const cutoffDate = new Date();
-  cutoffDate.setDate(cutoffDate.getDate() - days);
-
-  return data.filter((item) => {
-    const itemDate = new Date(item.date);
-    return itemDate >= cutoffDate;
+  const today = DateTime.local().startOf("day");
+  const start = today.minus({ days: getDaysFromRange(range) - 1 }).toISODate() || "";
+  const end = today.toISODate() || "";
+  return data.filter(({ date }) => {
+    const day = date.slice(0, 10);
+    return day >= start && day <= end && !Number.isNaN(Date.parse(day));
   });
 };
 

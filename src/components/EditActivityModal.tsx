@@ -26,7 +26,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   const updateMutation = useMutation({
     mutationFn: (updates: ActivityUpdate) => updateActivity(activity.id, updates),
     onSuccess: () => {
-      for (const key of ["activities", "weeks", "homeActivities", "best", "powerProfile", "activityId"]) {
+      for (const key of ["activities", "weeks", "fitness", "homeActivities", "best", "powerProfile", "activityId"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
 
@@ -41,7 +41,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   const deleteMutation = useMutation({
     mutationFn: () => deleteActivity(activity.id),
     onSuccess: () => {
-      for (const key of ["activities", "weeks", "homeActivities", "best", "powerProfile", "activityId"]) {
+      for (const key of ["activities", "weeks", "fitness", "homeActivities", "best", "powerProfile", "activityId"]) {
         queryClient.invalidateQueries({ queryKey: [key] });
       }
 

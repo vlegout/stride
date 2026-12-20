@@ -1,321 +1,107 @@
 import { useState } from "react";
-import { Box, Typography, Grid, ToggleButtonGroup, ToggleButton, Stack } from "@mui/material";
-import ViewModule from "@mui/icons-material/ViewModule";
-import ViewStream from "@mui/icons-material/ViewStream";
+import { Box, ButtonBase, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import { Bar } from "react-chartjs-2";
-import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from "chart.js";
-import type { WeeklyActivityData } from "../types";
-import { colors } from "../colors";
+import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from "chart.js";
+import type { WeeklyActivityData, Sport } from "../types";
+import {
+  chartHeight,
+  duration,
+  row,
+  sportKeys,
+  scoreLabels,
+  scoreColors,
+  weeklyOptions,
+  type WeekSelection,
+} from "./fitness";
 
-ChartJS.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip, Legend);
 
-type ViewMode = "individual" | "combined";
-
-interface WeeklyMetricsChartsProps {
+interface WeeklyMetricsChartsProps extends WeekSelection {
   weeklyRunning: WeeklyActivityData[];
   weeklyCycling: WeeklyActivityData[];
   weeklySwimming: WeeklyActivityData[];
 }
 
-const WeeklyMetricsCharts = ({ weeklyRunning, weeklyCycling, weeklySwimming }: WeeklyMetricsChartsProps) => {
-  const [viewMode, setViewMode] = useState<ViewMode>("individual");
-
-  const handleViewModeChange = (_: React.MouseEvent<HTMLElement>, newMode: ViewMode | null) => {
-    if (newMode !== null) {
-      setViewMode(newMode);
-    }
-  };
-
-  const createChartOptions = (title: string, yAxisLabel: string): object => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        display: false,
-      },
-      title: {
-        display: true,
-        text: title,
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        title: {
-          display: true,
-          text: yAxisLabel,
-        },
-      },
-      x: {
-        title: {
-          display: true,
-          text: "Week",
-        },
-        ticks: {
-          maxTicksLimit: 8,
-        },
-      },
-    },
+export default function WeeklyMetricsCharts({
+  weeklyRunning,
+  weeklyCycling,
+  weeklySwimming,
+  selectedWeek,
+  onSelectWeek,
+}: WeeklyMetricsChartsProps) {
+  const [metric, setMetric] = useState<"time" | "distance">("time");
+  const [sport, choose] = useState<Sport | null>(null);
+  const data = { running: weeklyRunning, cycling: weeklyCycling, swimming: weeklySwimming };
+  const dates = [...new Set(Object.values(data).flatMap((rows) => rows.map((w) => w.week_start)))].sort();
+  const week = selectedWeek ?? dates[dates.length - 1];
+  const format = (value: number) => (metric === "time" ? duration(value) : `${value.toFixed(2)} km`);
+  const datasets = sportKeys.map((key) => {
+    const values = new Map(data[key].map((w) => [w.week_start, w[metric]]));
+    const color = scoreColors[key];
+    return {
+      label: scoreLabels[key],
+      data: dates.map((d) => values.get(d) ?? 0),
+      backgroundColor: dates.map((d) => (d === week ? color : `${color}a8`)),
+      maxBarThickness: 42,
+      hidden: sport !== null && sport !== key,
+    };
   });
-
-  const weeklyRunningDistances = weeklyRunning.map((week) => week.distance);
-  const weeklyRunningTimes = weeklyRunning.map((week) => week.time);
-  const weeklyRunningLabels = weeklyRunning.map((week) => week.week_start);
-
-  const weeklyCyclingDistances = weeklyCycling.map((week) => week.distance);
-  const weeklyCyclingTimes = weeklyCycling.map((week) => week.time);
-  const weeklyCyclingLabels = weeklyCycling.map((week) => week.week_start);
-
-  const weeklySwimmingDistances = weeklySwimming.map((week) => week.distance);
-  const weeklySwimmingTimes = weeklySwimming.map((week) => week.time);
-  const weeklySwimmingLabels = weeklySwimming.map((week) => week.week_start);
-
-  const runningDistanceChartData = {
-    labels: weeklyRunningLabels,
-    datasets: [
-      {
-        label: "Weekly Distance (km)",
-        data: weeklyRunningDistances,
-        backgroundColor: colors.chart.metrics.runningDistance,
-      },
-    ],
-  };
-
-  const runningTimeChartData = {
-    labels: weeklyRunningLabels,
-    datasets: [
-      {
-        label: "Weekly Time (hours)",
-        data: weeklyRunningTimes,
-        backgroundColor: colors.chart.metrics.runningTime,
-      },
-    ],
-  };
-
-  const cyclingDistanceChartData = {
-    labels: weeklyCyclingLabels,
-    datasets: [
-      {
-        label: "Weekly Distance (km)",
-        data: weeklyCyclingDistances,
-        backgroundColor: colors.chart.metrics.cyclingDistance,
-      },
-    ],
-  };
-
-  const cyclingTimeChartData = {
-    labels: weeklyCyclingLabels,
-    datasets: [
-      {
-        label: "Weekly Time (hours)",
-        data: weeklyCyclingTimes,
-        backgroundColor: colors.chart.metrics.cyclingTime,
-      },
-    ],
-  };
-
-  const swimmingDistanceChartData = {
-    labels: weeklySwimmingLabels,
-    datasets: [
-      {
-        label: "Weekly Distance (km)",
-        data: weeklySwimmingDistances,
-        backgroundColor: colors.chart.metrics.swimmingDistance,
-      },
-    ],
-  };
-
-  const swimmingTimeChartData = {
-    labels: weeklySwimmingLabels,
-    datasets: [
-      {
-        label: "Weekly Time (hours)",
-        data: weeklySwimmingTimes,
-        backgroundColor: colors.chart.metrics.swimmingTime,
-      },
-    ],
-  };
-
-  const combinedLabels = weeklyRunningLabels;
-
-  const combinedDistanceChartData = {
-    labels: combinedLabels,
-    datasets: [
-      {
-        label: "Running",
-        data: weeklyRunningDistances,
-        backgroundColor: colors.chart.running,
-      },
-      {
-        label: "Cycling",
-        data: weeklyCyclingDistances,
-        backgroundColor: colors.chart.cycling,
-      },
-      {
-        label: "Swimming",
-        data: weeklySwimmingDistances,
-        backgroundColor: colors.chart.swimming,
-      },
-    ],
-  };
-
-  const combinedTimeChartData = {
-    labels: combinedLabels,
-    datasets: [
-      {
-        label: "Running",
-        data: weeklyRunningTimes,
-        backgroundColor: colors.chart.running,
-      },
-      {
-        label: "Cycling",
-        data: weeklyCyclingTimes,
-        backgroundColor: colors.chart.cycling,
-      },
-      {
-        label: "Swimming",
-        data: weeklySwimmingTimes,
-        backgroundColor: colors.chart.swimming,
-      },
-    ],
-  };
-
-  const createStackedChartOptions = (title: string, yAxisLabel: string): object => ({
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        display: true,
-        position: "top" as const,
-      },
-      title: {
-        display: true,
-        text: title,
-      },
-    },
-    scales: {
-      y: {
-        beginAtZero: true,
-        stacked: true,
-        title: {
-          display: true,
-          text: yAxisLabel,
-        },
-      },
-      x: {
-        stacked: true,
-        title: {
-          display: true,
-          text: "Week",
-        },
-        ticks: {
-          maxTicksLimit: 10,
-        },
-      },
-    },
-  });
-
   return (
-    <Box>
-      <Stack direction="row" sx={{ mb: 3, justifyContent: "space-between", alignItems: "center" }}>
-        <Typography variant="h6">Weekly Activity Metrics</Typography>
-        <ToggleButtonGroup value={viewMode} exclusive onChange={handleViewModeChange} size="small">
-          <ToggleButton value="individual">
-            <ViewModule sx={{ mr: 0.5 }} fontSize="small" />
-            By Sport
-          </ToggleButton>
-          <ToggleButton value="combined">
-            <ViewStream sx={{ mr: 0.5 }} fontSize="small" />
-            Combined
-          </ToggleButton>
+    <>
+      <Box sx={row}>
+        <Typography variant="h6" component="h3">
+          Volume
+        </Typography>
+        <ToggleButtonGroup
+          exclusive
+          size="small"
+          value={metric}
+          aria-label="Volume metric"
+          onChange={(_, v) => {
+            if (v) setMetric(v);
+          }}
+          sx={{ "& button": { textTransform: "none", px: 1.25, py: 0.5 } }}
+        >
+          <ToggleButton value="time">Time</ToggleButton>
+          <ToggleButton value="distance">Distance</ToggleButton>
         </ToggleButtonGroup>
-      </Stack>
-
-      {viewMode === "individual" ? (
-        <Grid container spacing={3}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Running Distance"
-                data={runningDistanceChartData}
-                options={createChartOptions("Weekly Running Distance", "Distance (km)")}
-              />
+      </Box>
+      <Box sx={{ ...chartHeight, cursor: onSelectWeek ? "pointer" : "auto" }}>
+        <Bar
+          role="img"
+          aria-label={metric === "time" ? "Weekly time by sport" : "Weekly distance by sport"}
+          data={{ labels: dates, datasets }}
+          options={weeklyOptions(dates, metric === "time" ? "h" : " km", format, onSelectWeek)}
+        />
+      </Box>
+      <Box sx={{ display: "flex", mt: 1, gap: 0.75 }}>
+        {sportKeys.map((key, i) => (
+          <ButtonBase
+            key={key}
+            aria-pressed={sport === key}
+            onClick={() => choose(sport === key ? null : key)}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              display: "block",
+              textAlign: "left",
+              p: 0.75,
+              borderRadius: 1,
+              bgcolor: sport === key ? `${scoreColors[key]}15` : "transparent",
+              "&:hover": { bgcolor: "#f5f7fa" },
+              "&:focus-visible": { outline: "2px solid #bf4a1b" },
+            }}
+          >
+            <Box component="span" sx={{ display: "flex", gap: 0.75, alignItems: "center", fontSize: 12 }}>
+              <Box component="span" sx={{ height: 8, width: 8, borderRadius: "50%", bgcolor: scoreColors[key] }} />
+              {scoreLabels[key]}
             </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Running Time"
-                data={runningTimeChartData}
-                options={createChartOptions("Weekly Running Time", "Time (hours)")}
-              />
-            </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Cycling Distance"
-                data={cyclingDistanceChartData}
-                options={createChartOptions("Weekly Cycling Distance", "Distance (km)")}
-              />
-            </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Cycling Time"
-                data={cyclingTimeChartData}
-                options={createChartOptions("Weekly Cycling Time", "Time (hours)")}
-              />
-            </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Swimming Distance"
-                data={swimmingDistanceChartData}
-                options={createChartOptions("Weekly Swimming Distance", "Distance (km)")}
-              />
-            </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 300, width: "100%" }}>
-              <Bar
-                role="img"
-                aria-label="Weekly Swimming Time"
-                data={swimmingTimeChartData}
-                options={createChartOptions("Weekly Swimming Time", "Time (hours)")}
-              />
-            </Box>
-          </Grid>
-        </Grid>
-      ) : (
-        <Grid container spacing={3}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 400, width: "100%" }}>
-              <Bar
-                data={combinedDistanceChartData}
-                options={createStackedChartOptions("Total Weekly Distance", "Distance (km)")}
-              />
-            </Box>
-          </Grid>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Box sx={{ height: 400, width: "100%" }}>
-              <Bar
-                data={combinedTimeChartData}
-                options={createStackedChartOptions("Total Weekly Time", "Time (hours)")}
-              />
-            </Box>
-          </Grid>
-        </Grid>
-      )}
-    </Box>
+            <Typography component="span" sx={{ fontSize: { xs: 13, md: 15 }, fontWeight: 600 }}>
+              {format(datasets[i].data[dates.indexOf(week)] ?? 0)}
+            </Typography>
+          </ButtonBase>
+        ))}
+      </Box>
+    </>
   );
-};
-
-export default WeeklyMetricsCharts;
+}
