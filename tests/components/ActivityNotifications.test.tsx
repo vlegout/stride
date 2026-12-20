@@ -34,7 +34,8 @@ describe("ActivityNotifications", () => {
     });
 
     it("should handle full format with hours, minutes, and seconds", () => {
-      expect(formatDuration("PT1H30M45S")).toBe("1hr 30min");
+      expect(formatDuration("PT1H30M45S")).toBe("1hr 30min 45s");
+      expect(formatDuration("PT59M59.9S")).toBe("1hr");
     });
   });
 
@@ -93,6 +94,12 @@ describe("ActivityNotifications", () => {
         created_at: "2024-01-01T00:00:00Z",
       };
       expect(getNotificationMessage(notification)).toBe("Personal Best 5km in 20min 30s!");
+      expect(getNotificationMessage({ ...notification, distance: 1609.344, duration: "PT6M" })).toBe(
+        "Personal Best 1 mile in 6min!",
+      );
+      expect(getNotificationMessage({ ...notification, distance: 21097.5, duration: "PT1H30M12S" })).toBe(
+        "Personal Best Half marathon in 1hr 30min 12s!",
+      );
     });
 
     it("should format running all-time best (rank > 1)", () => {
@@ -319,7 +326,7 @@ describe("ActivityNotifications", () => {
       render(<ActivityNotifications notifications={notifications} />);
       // Check both messages are rendered (using unique distances)
       expect(screen.getByText("Personal Best 21.098km in 1hr 45min!")).toBeInTheDocument();
-      expect(screen.getByText("3rd Best 42.195km in 3hr 30min of 2023!")).toBeInTheDocument();
+      expect(screen.getByText("3rd Best Marathon in 3hr 30min of 2023!")).toBeInTheDocument();
     });
   });
 });

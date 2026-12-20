@@ -141,7 +141,9 @@ const ActivityCharts = ({ chartData, activity, effort = null }: Props) => {
           </Box>
         )}
         {!!charts.length && (
-          <Box sx={{ display: "grid", gap: 1, minWidth: 0, alignContent: "start" }}>
+          <Box
+            sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 1, minWidth: 0, alignContent: "start" }}
+          >
             {charts
               .filter((c) => visible.includes(c.title))
               .map((c) => (

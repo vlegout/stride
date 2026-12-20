@@ -1,7 +1,7 @@
 import { Duration } from "luxon";
 import type { Activity, Notification, Performance, PowerPerformance } from "../types";
 import { clock, formatSpeed } from "../utils";
-import { formatDuration, getOrdinal } from "./activityNotificationUtils";
+import { formatDuration, getOrdinal, raceDistanceName } from "./activityNotificationUtils";
 
 export const notificationTarget = (n: Notification) => n.distance ?? Duration.fromISO(n.duration ?? "").as("seconds");
 export const targetOf = (p: Performance | PowerPerformance) =>
@@ -20,15 +20,7 @@ export function effortSummary(p: Performance | PowerPerformance, previous?: numb
   const running = "distance" in p;
   const value = running ? Duration.fromISO(p.time).as("seconds") : p.power;
   const format = (n: number) => (running ? clock(n) : `${Math.round(n)} W`);
-  const label = running
-    ? target === 1609.344
-      ? "1 mile"
-      : target === 21097.5
-        ? "Half marathon"
-        : target === 42195
-          ? "Marathon"
-          : `${target / 1000} km`
-    : `${formatDuration(p.time)} power`;
+  const label = running ? (raceDistanceName(target) ?? `${target / 1000} km`) : `${formatDuration(p.time)} power`;
   const improvement = previous == null ? null : running ? previous - value : value - previous;
   const rank = award?.rank ?? 1;
   const badge = award

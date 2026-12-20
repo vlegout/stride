@@ -1,20 +1,21 @@
+import { Duration } from "luxon";
 import type { Notification } from "../types";
 
+export function raceDistanceName(metres: number) {
+  if (metres === 1609.344) return "1 mile";
+  if (metres === 21097.5) return "Half marathon";
+  if (metres === 42195) return "Marathon";
+}
+
 export const formatDuration = (duration: string): string => {
-  const match = duration.match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?/);
-  if (!match) return duration;
-
-  const hours = parseInt(match[1] || "0", 10);
-  const minutes = parseInt(match[2] || "0", 10);
-  const seconds = Math.round(parseFloat(match[3] || "0"));
-
-  if (hours > 0) {
-    return minutes > 0 ? `${hours}hr ${minutes}min` : `${hours}hr`;
-  }
-  if (minutes > 0) {
-    return seconds > 0 ? `${minutes}min ${seconds}s` : `${minutes}min`;
-  }
-  return `${seconds}s`;
+  const total = Math.round(Duration.fromISO(duration).as("seconds"));
+  if (!Number.isFinite(total)) return duration;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = total % 60;
+  return (
+    [hours && `${hours}hr`, minutes && `${minutes}min`, seconds && `${seconds}s`].filter(Boolean).join(" ") || "0s"
+  );
 };
 
 export const getOrdinal = (rank: number | null): string => {
@@ -31,8 +32,7 @@ export const getNotificationMessage = (notification: Notification): string => {
   // Distance achievements (running) - have distance and optionally duration
   // Check this first to prioritize running notifications
   if (notification.distance) {
-    const distanceKm = notification.distance / 1000;
-    const distanceLabel = `${distanceKm}km`;
+    const distanceLabel = raceDistanceName(notification.distance) ?? `${notification.distance / 1000}km`;
     const timeLabel = notification.duration ? ` in ${formatDuration(notification.duration)}` : "";
 
     if (notification.type === "best_effort_all_time") {

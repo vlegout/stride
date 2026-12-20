@@ -37,10 +37,8 @@ const ActivityPageView = ({ data }: ActivityPageViewProps) => {
   return (
     <Box sx={{ width: "100%" }}>
       <ActivityBox activity={data} isDetailed />
+      <ActivityNotifications notifications={data.notifications ?? []} />
       <Performances performances={performances} activity={data} selected={selected} onSelect={onSelect} />
-      {!performances.length && !!data.notifications?.length && (
-        <ActivityNotifications notifications={data.notifications} />
-      )}
       {!!data.tracepoints?.length && (
         <ActivityCharts
           key={data.id}
