@@ -23,5 +23,7 @@ RUN apk add --no-cache libpq libgcc
 COPY --from=builder /usr/local/bin/uv /usr/local/bin/uv
 COPY --from=builder /code/.venv /code/.venv
 COPY --from=builder /code/python /code/python
+COPY entrypoint.sh /code/entrypoint.sh
 
+ENTRYPOINT ["/code/entrypoint.sh"]
 CMD ["uv", "run", "fastapi", "run", "python/api/app.py", "--port", "8080"]
