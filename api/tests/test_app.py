@@ -20,6 +20,8 @@ from api.model import (
     Activity,
     HeatmapPolyline,
     HeatmapPublic,
+    Performance,
+    PerformancePower,
     Profile,
     User,
 )
@@ -946,6 +948,56 @@ class TestReadProfile(_AuthenticatedTestCase):
 class TestBestPerformances(_AuthenticatedTestCase):
     """Test GET /best/ endpoint logic."""
 
+    def test_previous_bests_only_use_earlier_visible_activities(self):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        with Session(engine) as session:
+            app.dependency_overrides[get_session] = lambda: session
+            for sport in ("running", "cycling"):
+                current = _make_activity(sport=sport, start_time=500)
+                session.add(current)
+                for start, options in [
+                    (100, {}),
+                    (200, {}),
+                    (300, {"user_id": "other"}),
+                    (400, {"status": "deleted"}),
+                    (600, {}),
+                ]:
+                    earlier = _make_activity(sport=sport, start_time=start, **options)
+                    session.add(earlier)
+                    if sport == "running":
+                        session.add(
+                            Performance(
+                                id=uuid.uuid4(),
+                                activity_id=earlier.id,
+                                distance=5000,
+                                time=datetime.timedelta(seconds=1800 - start),
+                            )
+                        )
+                    else:
+                        session.add(
+                            PerformancePower(
+                                id=uuid.uuid4(),
+                                activity_id=earlier.id,
+                                time=datetime.timedelta(minutes=5),
+                                power=start,
+                            )
+                        )
+                session.commit()
+                response = self.client.get(
+                    f"/activities/{current.id}/", headers=self.auth_headers
+                )
+                self.assertEqual(response.status_code, 200)
+                expected = (
+                    {"target": 5000, "value": 1600}
+                    if sport == "running"
+                    else {"target": 300, "value": 200}
+                )
+                self.assertEqual(response.json()["previous_bests"], [expected])
+
     def test_longest_activities_ranked_by_distance(self):
         engine = create_engine(
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
@@ -962,7 +1014,10 @@ class TestBestPerformances(_AuthenticatedTestCase):
                     for i in range(1, 12):
                         session.add(
                             _make_activity(
-                                sport=sport, total_distance=i * scale, avg_speed=12 - i
+                                sport=sport,
+                                total_distance=i * scale,
+                                avg_speed=12 - i,
+                                start_time=1000 + i,
                             )
                         )
                     session.add(
@@ -983,6 +1038,10 @@ class TestBestPerformances(_AuthenticatedTestCase):
                     self.assertEqual(response.status_code, 200)
                     data = response.json()
                     self.assertEqual(data["parameter"], "longest")
+                    self.assertEqual(
+                        [p["value"] for p in data["progression"]],
+                        [i * scale for i in range(1, 12)],
+                    )
                     self.assertEqual(
                         [item["value"] for item in data["performances"]],
                         [i * scale for i in range(11, 1, -1)],
@@ -1051,123 +1110,63 @@ class TestBestPerformances(_AuthenticatedTestCase):
         )
         self.assertEqual(response.status_code, 200)
 
-    def test_cycling_with_results(self):
-        activity = _make_activity(sport="cycling")
-        activity_data = {
-            "id": str(activity.id),
-            "fit": activity.fit,
-            "status": "created",
-            "title": activity.title,
-            "description": None,
-            "sport": "cycling",
-            "device": "Garmin",
-            "race": False,
-            "start_time": activity.start_time,
-            "timestamp": activity.timestamp,
-            "total_timer_time": activity.total_timer_time,
-            "total_elapsed_time": activity.total_elapsed_time,
-            "total_distance": activity.total_distance,
-            "total_ascent": 100.0,
-            "avg_speed": 8.0,
-            "avg_heart_rate": 150.0,
-            "max_heart_rate": 180.0,
-            "avg_cadence": None,
-            "max_cadence": None,
-            "avg_power": 200.0,
-            "max_power": 350.0,
-            "np_power": None,
-            "total_calories": 500.0,
-            "total_training_effect": None,
-            "training_stress_score": None,
-            "intensity_factor": None,
-            "avg_temperature": None,
-            "max_temperature": None,
-            "min_temperature": None,
-            "pool_length": None,
-            "num_lengths": None,
-            "lat": 48.8,
-            "lon": 2.3,
-            "delta_lat": None,
-            "delta_lon": None,
-            "city": "Paris",
-            "subdivision": None,
-            "country": "France",
-            "user_id": "test-user-123",
-            "created_at": activity.created_at.isoformat(),
-            "updated_at": activity.updated_at.isoformat(),
-            "power": 280,
-        }
-        mock_row = MagicMock()
-        mock_row.__getitem__ = lambda self, idx: 280 if idx == 0 else None
-        mock_row._mapping = activity_data
-        self.mock_session.execute.return_value.all.return_value = [mock_row]
-
-        response = self.client.get(
-            "/best/?sport=cycling&distance=20", headers=self.auth_headers
+    def test_rankings_and_progression_use_same_year_and_sport(self):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
         )
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
-        self.assertEqual(len(data["performances"]), 1)
-        self.assertEqual(data["performances"][0]["value"], 280)
-
-    def test_running_with_results(self):
-        activity = _make_activity(sport="running")
-        activity_data = {
-            "id": str(activity.id),
-            "fit": activity.fit,
-            "status": "created",
-            "title": activity.title,
-            "description": None,
-            "sport": "running",
-            "device": "Garmin",
-            "race": False,
-            "start_time": activity.start_time,
-            "timestamp": activity.timestamp,
-            "total_timer_time": activity.total_timer_time,
-            "total_elapsed_time": activity.total_elapsed_time,
-            "total_distance": activity.total_distance,
-            "total_ascent": 100.0,
-            "avg_speed": 2.78,
-            "avg_heart_rate": 150.0,
-            "max_heart_rate": 180.0,
-            "avg_cadence": None,
-            "max_cadence": None,
-            "avg_power": None,
-            "max_power": None,
-            "np_power": None,
-            "total_calories": 500.0,
-            "total_training_effect": None,
-            "training_stress_score": None,
-            "intensity_factor": None,
-            "avg_temperature": None,
-            "max_temperature": None,
-            "min_temperature": None,
-            "pool_length": None,
-            "num_lengths": None,
-            "lat": 48.8,
-            "lon": 2.3,
-            "delta_lat": None,
-            "delta_lon": None,
-            "city": "Paris",
-            "subdivision": None,
-            "country": "France",
-            "user_id": "test-user-123",
-            "created_at": activity.created_at.isoformat(),
-            "updated_at": activity.updated_at.isoformat(),
-            "time_seconds": 1200.5,
-        }
-        mock_row = MagicMock()
-        mock_row.__getitem__ = lambda self, idx: 1200.5 if idx == 0 else None
-        mock_row._mapping = activity_data
-        self.mock_session.execute.return_value.all.return_value = [mock_row]
-
-        response = self.client.get(
-            "/best/?sport=running&time=5", headers=self.auth_headers
-        )
-        self.assertEqual(response.status_code, 200)
-        data = response.json()
-        self.assertEqual(len(data["performances"]), 1)
-        self.assertEqual(data["performances"][0]["value"], 1200.5)
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        boundary = int(datetime.datetime(2024, 1, 1).timestamp())
+        with Session(engine) as session:
+            app.dependency_overrides[get_session] = lambda: session
+            for sport, parameter, values in [
+                ("running", "time=5", [1100, 1300, 1400, 1200.5, 1200.5, 1000]),
+                ("cycling", "distance=20", [300, 250, 240, 280, 280, 310]),
+            ]:
+                with self.subTest(sport=sport):
+                    for offset, value in zip(
+                        [-1, 0, 1, 2, 3, 366 * 86400], values, strict=True
+                    ):
+                        activity = _make_activity(
+                            sport=sport, start_time=boundary + offset
+                        )
+                        session.add(activity)
+                        if sport == "running":
+                            session.add(
+                                Performance(
+                                    id=uuid.uuid4(),
+                                    activity_id=activity.id,
+                                    distance=5000,
+                                    time=datetime.timedelta(seconds=value),
+                                )
+                            )
+                        else:
+                            session.add(
+                                PerformancePower(
+                                    id=uuid.uuid4(),
+                                    activity_id=activity.id,
+                                    time=datetime.timedelta(minutes=20),
+                                    power=value,
+                                )
+                            )
+                    session.commit()
+                    response = self.client.get(
+                        f"/best/?sport={sport}&{parameter}&year=2024",
+                        headers=self.auth_headers,
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    data = response.json()
+                    self.assertEqual(
+                        [p["value"] for p in data["performances"]],
+                        [values[3], values[4], values[1], values[2]],
+                    )
+                    self.assertEqual(
+                        data["progression"],
+                        [
+                            {"start_time": boundary, "value": values[1]},
+                            {"start_time": boundary + 2, "value": values[3]},
+                        ],
+                    )
 
     def test_cycling_all_distances(self):
         for distance in ["1", "5", "10", "20", "60", "120", "240"]:

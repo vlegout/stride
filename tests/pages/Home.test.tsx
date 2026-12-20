@@ -9,6 +9,7 @@ import { createMockActivity } from "../mocks/apiMocks";
 
 vi.mock("../../src/api", () => ({
   fetchActivities: vi.fn(),
+  fetchWeeks: vi.fn(async () => ({ weeks: [], has_more: false, next_offset: 0 })),
   createActivitiesQueryKey: vi.fn((params) => ["activities", params]),
 }));
 
@@ -59,6 +60,29 @@ describe("Home", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("links a mile achievement to the exact target in the activity", async () => {
+    const run = createMockActivity();
+    run.performances = [{ distance: 1609.344, time: "PT7M36S", activity_id: run.id }];
+    run.notifications = [
+      {
+        distance: 1609.344,
+        type: "best_effort_all_time",
+        duration: "PT7M36S",
+        rank: 1,
+        activity_id: run.id,
+        id: "award",
+        power: null,
+        achievement_year: null,
+        message: "",
+        created_at: "2026-01-01",
+      },
+    ];
+    vi.mocked(api.fetchActivities).mockResolvedValue({ ...mockFirstPageNoMore, activities: [run] });
+    renderWithProviders(<Home />);
+    const link = await screen.findByRole("link", { name: /Personal best · 1 mile · 7:36/ });
+    expect(link).toHaveAttribute("href", `/activities/${run.id}?effort=1609.344`);
   });
 
   it("renders loading state initially", () => {

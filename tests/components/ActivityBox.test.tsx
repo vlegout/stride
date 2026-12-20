@@ -9,18 +9,6 @@ vi.mock("../../src/store", () => ({
   useAuthStore: vi.fn(() => ({ user: { map: "leaflet" } })),
 }));
 
-vi.mock("../../src/components/Map", () => ({
-  default: ({ points }: { points: unknown[] }) => <div data-testid="map-leaflet">{points.length} points</div>,
-}));
-
-vi.mock("../../src/components/MapOL", () => ({
-  default: ({ points }: { points: unknown[] }) => <div data-testid="map-ol">{points.length} points</div>,
-}));
-
-vi.mock("../../src/components/MapMapbox", () => ({
-  default: ({ points }: { points: unknown[] }) => <div data-testid="map-mapbox">{points.length} points</div>,
-}));
-
 vi.mock("../../src/components/EditActivityModal", () => ({
   default: () => <div data-testid="edit-modal" />,
 }));
@@ -107,9 +95,7 @@ describe("ActivityBox", () => {
   it("does not render map when tracepoints are empty", () => {
     const activity = createMockActivity({ tracepoints: [] });
     renderWithProviders(<ActivityBox activity={activity} />);
-    expect(screen.queryByTestId("map-leaflet")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("map-ol")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("map-mapbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "running route" })).not.toBeInTheDocument();
   });
 
   it("does not render map when tracepoints has only 1 point", () => {
@@ -130,7 +116,7 @@ describe("ActivityBox", () => {
       ],
     });
     renderWithProviders(<ActivityBox activity={activity} />);
-    expect(screen.queryByTestId("map-leaflet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "running route" })).not.toBeInTheDocument();
   });
 
   it("renders map when tracepoints has 2 or more points", () => {
@@ -163,6 +149,6 @@ describe("ActivityBox", () => {
       ],
     });
     renderWithProviders(<ActivityBox activity={activity} />);
-    expect(screen.getByTestId("map-leaflet")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "running route" })).toBeInTheDocument();
   });
 });

@@ -1,3 +1,7 @@
+import DashboardOutlined from "@mui/icons-material/DashboardOutlined";
+import DirectionsRun from "@mui/icons-material/DirectionsRun";
+import Insights from "@mui/icons-material/Insights";
+import EmojiEventsOutlined from "@mui/icons-material/EmojiEventsOutlined";
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import AppBar from "@mui/material/AppBar";
@@ -15,15 +19,15 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 
-import { colors, shadows, gradients } from "../colors";
+import { colors, shadows } from "../colors";
 import { useAuthStore } from "../store";
 
 const menus = [
-  { to: "/", label: "Home" },
+  { to: "/", label: "Dashboard" },
   { to: "/activities", label: "Activities" },
-  { to: "/weeks", label: "Weeks" },
+  { to: "/weeks", label: "Training log" },
   { to: "/fitness", label: "Fitness" },
-  { to: "/best", label: "Best" },
+  { to: "/best", label: "Records" },
   { to: "/heatmap", label: "Heatmap" },
 ];
 
@@ -52,7 +56,7 @@ const Header = () => {
         position="static"
         elevation={0}
         sx={{
-          background: gradients.primarySubtle,
+          background: colors.white,
           color: colors.text.onLight,
           boxShadow: shadows.header,
           borderBottom: `1px solid ${colors.grey[200]}`,
@@ -76,11 +80,58 @@ const Header = () => {
           {isMobile ? (
             <>
               <Box sx={{ flexGrow: 1 }} />
-              <Link to="/upload" style={{ textDecoration: "none" }}>
-                <IconButton edge="end" color="inherit" aria-label="upload" sx={{ color: colors.text.onLight, mr: 1 }}>
-                  <AddIcon />
-                </IconButton>
-              </Link>
+              <Box
+                component="nav"
+                aria-label="Quick navigation"
+                sx={{
+                  position: "fixed",
+                  inset: "auto 0 0",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(5,minmax(0,1fr))",
+                  alignItems: "center",
+                  bgcolor: "white",
+                  borderTop: "1px solid",
+                  borderColor: "divider",
+                  pb: "env(safe-area-inset-bottom)",
+                  zIndex: 1100,
+                }}
+              >
+                {[
+                  { ...menus[0], icon: DashboardOutlined },
+                  { ...menus[1], icon: DirectionsRun },
+                  { to: "/upload", label: "Upload", icon: AddIcon },
+                  { ...menus[3], icon: Insights },
+                  { ...menus[4], icon: EmojiEventsOutlined },
+                ].map(({ to, label, icon: Icon }) => (
+                  <Box
+                    component={NavLink}
+                    to={to}
+                    end={to === "/"}
+                    key={to}
+                    sx={{
+                      textDecoration: "none",
+                      fontSize: { xs: 10, sm: 12 },
+                      color: "text.secondary",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      height: 66,
+                      gap: 0.4,
+                      "&.active": { color: "#b63e10", fontWeight: 700 },
+                    }}
+                  >
+                    <Icon
+                      sx={
+                        to === "/upload"
+                          ? { bgcolor: "#ff6b35", color: "#23190f", borderRadius: "50%", p: 0.5, fontSize: 34 }
+                          : { fontSize: 23 }
+                      }
+                    />
+                    {label}
+                  </Box>
+                ))}
+              </Box>
               <IconButton
                 edge="end"
                 color="inherit"
@@ -156,7 +207,8 @@ const Header = () => {
                       <Typography
                         component="div"
                         sx={{
-                          px: 2,
+                          px: { md: 1, lg: 2 },
+                          whiteSpace: "nowrap",
                           py: 1,
                           borderRadius: 1,
                           fontWeight: isActive ? 700 : 400,
@@ -173,21 +225,15 @@ const Header = () => {
                   </NavLink>
                 ))}
               </Box>
-              <Box sx={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 2 }}>
-                <Link to="/upload" style={{ textDecoration: "none" }}>
-                  <IconButton
-                    color="inherit"
-                    aria-label="upload"
-                    sx={{
-                      color: colors.text.onLight,
-                      "&:hover": {
-                        backgroundColor: "rgba(255, 255, 255, 0.1)",
-                      },
-                    }}
-                  >
-                    <AddIcon />
-                  </IconButton>
-                </Link>
+              <Box sx={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: { md: 0, lg: 1 } }}>
+                <IconButton
+                  component={Link}
+                  to="/upload"
+                  aria-label="Upload activity"
+                  sx={{ bgcolor: "primary.main", color: "#23190f", mr: 1, "&:hover": { bgcolor: "primary.light" } }}
+                >
+                  <AddIcon />
+                </IconButton>
                 {user && (
                   <>
                     {user.google_picture && (
@@ -203,6 +249,10 @@ const Header = () => {
                         sx={{
                           color: colors.text.onLight,
                           cursor: "pointer",
+                          maxWidth: { md: 85, lg: 180 },
+                          overflow: "hidden",
+                          whiteSpace: "nowrap",
+                          textOverflow: "ellipsis",
                           "&:hover": {
                             textDecoration: "underline",
                           },

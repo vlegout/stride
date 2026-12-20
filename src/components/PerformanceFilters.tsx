@@ -66,9 +66,9 @@ const PerformanceFilters = ({
     <Box sx={{ mb: 3 }}>
       <Grid container spacing={2} sx={{ mb: 2 }}>
         <Grid size={{ xs: 12, sm: 4 }}>
-          <FormControl fullWidth>
-            <InputLabel>Sport</InputLabel>
-            <Select value={sport} label="Sport" onChange={(e) => onSportChange(e.target.value)}>
+          <FormControl fullWidth size="small">
+            <InputLabel id="record-sport">Sport</InputLabel>
+            <Select labelId="record-sport" value={sport} label="Sport" onChange={(e) => onSportChange(e.target.value)}>
               <MenuItem value="running">Running</MenuItem>
               <MenuItem value="cycling">Cycling</MenuItem>
             </Select>
@@ -76,9 +76,10 @@ const PerformanceFilters = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 4 }}>
-          <FormControl fullWidth>
-            <InputLabel>{sport === "cycling" ? "Duration" : "Distance"}</InputLabel>
+          <FormControl fullWidth size="small">
+            <InputLabel id="record-target">{sport === "cycling" ? "Duration" : "Distance"}</InputLabel>
             <Select
+              labelId="record-target"
               value={sport === "cycling" ? selectedDistance : selectedTime}
               label={sport === "cycling" ? "Duration" : "Distance"}
               onChange={(e) => {
@@ -99,9 +100,14 @@ const PerformanceFilters = ({
         </Grid>
 
         <Grid size={{ xs: 12, sm: 4 }}>
-          <FormControl fullWidth>
-            <InputLabel>Year</InputLabel>
-            <Select value={selectedYear} label="Year" onChange={(e) => onYearChange(e.target.value)}>
+          <FormControl fullWidth size="small">
+            <InputLabel id="record-year">Year</InputLabel>
+            <Select
+              labelId="record-year"
+              value={selectedYear}
+              label="Year"
+              onChange={(e) => onYearChange(e.target.value)}
+            >
               {yearOptions.map((option) => (
                 <MenuItem key={option.value || "all"} value={option.value}>
                   {option.label}

@@ -3,8 +3,6 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { motion } from "framer-motion";
 
-import { colors, shadows } from "../../colors";
-
 interface StatsCardProps {
   title: string;
   value: string | number | null;
@@ -28,7 +26,7 @@ const StatsCard = ({ title, value, variant = "default", size = "small", subtitle
   const getBackgroundColor = (): string => {
     switch (variant) {
       case "primary":
-        return colors.primarySoft;
+        return "transparent";
       default:
         return "rgba(0, 0, 0, 0.02)";
     }
@@ -58,18 +56,13 @@ const StatsCard = ({ title, value, variant = "default", size = "small", subtitle
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, ease: [0.25, 0.1, 0.25, 1] }}
-      whileHover={{
-        y: -3,
-        boxShadow: shadows.cardHover,
-        transition: { duration: 0.2 },
-      }}
       sx={{
         textAlign: "center",
         p: getPadding(),
         bgcolor: getBackgroundColor(),
         borderRadius: 2,
-        border: variant === "primary" ? `1px solid ${colors.primary}` : `1px solid ${colors.grey[200]}`,
-        boxShadow: shadows.card,
+        border: "none",
+
         cursor: "default",
       }}
     >
@@ -78,7 +71,7 @@ const StatsCard = ({ title, value, variant = "default", size = "small", subtitle
         component="div"
         sx={{
           fontWeight: "bold",
-          color: variant === "primary" ? colors.primary : "text.primary",
+          color: "text.primary",
           mb: 0.5,
           wordBreak: "break-word",
           hyphens: "auto",

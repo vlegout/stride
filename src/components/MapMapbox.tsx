@@ -5,7 +5,15 @@ import type { MapComponentProps } from "./MapTypes";
 
 const mapboxToken = import.meta.env.VITE_MAPBOX_TOKEN;
 
-const MapMapbox = ({ bounds, points, height = "400px", width = "400px", showMarkers = true }: MapComponentProps) => {
+const MapMapbox = ({
+  bounds,
+  points,
+  highlight,
+  cursor,
+  height = "400px",
+  width = "100%",
+  showMarkers = true,
+}: MapComponentProps) => {
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<mapboxgl.Map | null>(null);
 
@@ -47,11 +55,23 @@ const MapMapbox = ({ bounds, points, height = "400px", width = "400px", showMark
         type: "line",
         source: "route",
         paint: {
-          "line-color": "#3388ff",
+          "line-color": highlight?.length ? "#79869a" : "#2869ac",
           "line-width": 3,
         },
       });
 
+      if (highlight && highlight.length >= 2) {
+        map.current.addSource("effort", {
+          type: "geojson",
+          data: { type: "LineString", coordinates: highlight.map(([lat, lon]) => [lon, lat]) },
+        });
+        map.current.addLayer({
+          id: "effort",
+          type: "line",
+          source: "effort",
+          paint: { "line-color": "#f45715", "line-width": 6 },
+        });
+      }
       map.current.fitBounds(
         [
           [minLng, minLat],
@@ -91,7 +111,17 @@ const MapMapbox = ({ bounds, points, height = "400px", width = "400px", showMark
         map.current = null;
       }
     };
-  }, [bounds, points, showMarkers]);
+  }, [bounds, points, showMarkers, highlight]);
+
+  useEffect(() => {
+    if (!map.current || !cursor) return;
+    const element = document.createElement("div");
+    element.style.cssText = "width:14px;height:14px;border:2px solid white;border-radius:50%;background:#16253c";
+    const dot = new mapboxgl.Marker(element).setLngLat([cursor[1], cursor[0]]).addTo(map.current);
+    return () => {
+      dot.remove();
+    };
+  }, [cursor]);
 
   if (!mapboxToken) {
     return (

@@ -7,14 +7,14 @@ import PrivacyTipIcon from "@mui/icons-material/PrivacyTip";
 import GavelIcon from "@mui/icons-material/Gavel";
 import { Link as RouterLink } from "react-router-dom";
 
-import { colors, gradients } from "../colors";
+import { colors } from "../colors";
 
 const Footer = () => {
   return (
     <Box
       component="footer"
       sx={{
-        background: gradients.primarySubtle,
+        background: colors.white,
         color: colors.text.onLight,
         py: 2.5,
         px: 3,

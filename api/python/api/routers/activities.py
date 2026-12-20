@@ -37,10 +37,14 @@ from api.model import (
     ActivityZonePowerPublic,
     Notification,
     Pagination,
+    Performance,
+    PerformancePower,
+    PreviousBest,
     Sport,
     Zone,
 )
 from api.services.activity import ActivityService
+from api.services.performance import POWER_TARGETS
 
 router = APIRouter()
 
@@ -163,7 +167,40 @@ def read_activity(
     ).first()
     if not activity:
         raise HTTPException(status_code=404, detail="Activity not found")
-    return activity
+    result = ActivityPublic.model_validate(activity)
+    earlier = (
+        Activity.user_id == user_id,
+        Activity.sport == activity.sport,
+        Activity.status == "created",
+        Activity.start_time < activity.start_time,
+    )
+    if activity.sport == "running":
+        times = session.exec(
+            select(Performance.distance, func.min(col(Performance.time)))
+            .join(Activity)
+            .where(*earlier, col(Performance.time).is_not(None))
+            .group_by(col(Performance.distance))
+        )
+        result.previous_bests = [
+            PreviousBest(target=d, value=t.total_seconds()) for d, t in times if t
+        ]
+    elif activity.sport == "cycling":
+        powers = session.exec(
+            select(col(PerformancePower.time), func.max(col(PerformancePower.power)))
+            .join(Activity)
+            .where(
+                *earlier,
+                PerformancePower.power > 0,
+                col(PerformancePower.time).in_(
+                    [datetime.timedelta(seconds=s) for s in POWER_TARGETS]
+                ),
+            )
+            .group_by(col(PerformancePower.time))
+        )
+        result.previous_bests = [
+            PreviousBest(target=t.total_seconds(), value=w) for t, w in powers
+        ]
+    return result
 
 
 class ActivityZonesResponse(BaseModel):

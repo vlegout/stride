@@ -21,7 +21,9 @@ const Upload = () => {
     mutationFn: ({ file, title, race }: { file: File; title: string; race: boolean }) =>
       uploadActivity(file, title, race),
     onSuccess: (activity) => {
-      queryClient.invalidateQueries({ queryKey: ["activities"] });
+      for (const key of ["activities", "weeks", "homeActivities", "best", "powerProfile", "activityId"]) {
+        queryClient.invalidateQueries({ queryKey: [key] });
+      }
       navigate(`/activities/${activity.id}`);
     },
     onError: (error: AxiosError<{ detail: string }>) => {

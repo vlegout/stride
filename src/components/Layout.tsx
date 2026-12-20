@@ -6,7 +6,7 @@ import { AnimatePresence } from "framer-motion";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
 import PageTransition from "../components/ui/PageTransition";
-import { gradients, spacing } from "../colors";
+import { spacing } from "../colors";
 
 const Layout = () => {
   const location = useLocation();
@@ -17,6 +17,7 @@ const Layout = () => {
         display: "flex",
         flexDirection: "column",
         minHeight: "100vh",
+        pb: { xs: "calc(70px + env(safe-area-inset-bottom))", md: 0 },
       }}
     >
       <Header />
@@ -25,9 +26,10 @@ const Layout = () => {
         sx={{
           width: "100%",
           px: spacing.page,
-          py: spacing.section,
+          py: spacing.sectionCompact,
           flexGrow: 1,
-          background: gradients.warmGlow,
+          bgcolor: "#f6f7f9",
+          fontVariantNumeric: "tabular-nums",
         }}
       >
         <Container

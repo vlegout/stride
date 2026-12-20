@@ -1,3 +1,4 @@
+import { MenuItem, Select, useMediaQuery, Button } from "@mui/material";
 import { Link } from "react-router-dom";
 import MuiLink from "@mui/material/Link";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -8,6 +9,7 @@ import Pagination from "@mui/material/Pagination";
 import { fetchActivities, createActivitiesQueryKey } from "../api";
 import { formatDateTime, formatDistance, formatSpeed } from "../utils";
 import type { Activity, ActivitiesQueryParams, Sport } from "../types";
+import { ActivityRow } from "./ActivityBox";
 import ActivityLogo from "./ActivityLogo";
 import { useActivitiesStore } from "../store";
 import { DataTable, SkeletonTable, type Column } from "./ui";
@@ -15,6 +17,7 @@ import { DataTable, SkeletonTable, type Column } from "./ui";
 const ActivitiesTable = () => {
   const { sport, distance, race, page, order, orderBy, setPage, setOrder, setOrderBy } = useActivitiesStore();
 
+  const compact = useMediaQuery("(max-width:767px)", { noSsr: true });
   const queryParams: ActivitiesQueryParams = {
     sport,
     distance,
@@ -36,6 +39,7 @@ const ActivitiesTable = () => {
     const newOrder = order === "asc" ? "desc" : "asc";
     setOrderBy(columnId as keyof Activity);
     setOrder(newOrder);
+    setPage(1);
   };
 
   const columns: Column<Activity>[] = [
@@ -133,18 +137,52 @@ const ActivitiesTable = () => {
 
   return (
     <>
-      <DataTable
-        columns={columns}
-        rows={data.activities}
-        sortColumn={orderBy}
-        sortDirection={order}
-        onSort={sortHandler}
-        responsive
-      />
+      {compact ? (
+        <Box>
+          <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 1 }}>
+            <Select
+              size="small"
+              inputProps={{ "aria-label": "Sort by" }}
+              value={orderBy || "start_time"}
+              onChange={(e) => {
+                setOrderBy(e.target.value);
+                setPage(1);
+              }}
+            >
+              {columns
+                .filter((c) => c.sortable || c.id === "start_time")
+                .map((c) => (
+                  <MenuItem key={c.id} value={c.id}>
+                    {c.label}
+                  </MenuItem>
+                ))}
+            </Select>
+            <Button onClick={() => sortHandler(orderBy || "start_time")}>
+              {order === "asc" ? "Ascending ↑" : "Descending ↓"}
+            </Button>
+          </Box>
+          {data.activities.length ? (
+            data.activities.map((a) => <ActivityRow key={a.id} activity={a} />)
+          ) : (
+            <Alert severity="info">No activities found</Alert>
+          )}
+        </Box>
+      ) : (
+        <DataTable
+          columns={columns}
+          rows={data.activities}
+          sortColumn={orderBy}
+          sortDirection={order}
+          onSort={sortHandler}
+          responsive
+        />
+      )}
       <Box sx={{ margin: "auto", marginTop: "20px", display: "flex", justifyContent: "center" }}>
         <Pagination
           count={Math.ceil(data.pagination.total / data.pagination.per_page)}
           shape="rounded"
+          size={compact ? "small" : "medium"}
+          siblingCount={compact ? 0 : 1}
           page={page}
           onChange={(_event, value) => {
             setPage(value);

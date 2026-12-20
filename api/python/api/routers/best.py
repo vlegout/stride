@@ -1,16 +1,21 @@
 import datetime
 from enum import StrEnum
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import text
-from sqlmodel import Session
+from sqlalchemy.orm import Mapped
+from sqlmodel import Session, col, select
 
 from api.dependencies import get_current_user_id, get_session
 from api.model import (
+    Activity,
     ActivityPublicWithoutTracepoints,
     BestPerformanceItem,
     BestPerformanceResponse,
+    Performance,
+    PerformancePower,
     PowerProfileResponse,
+    RecordPoint,
     Sport,
 )
 
@@ -42,7 +47,7 @@ def read_best_performances(
     sport: Sport,
     distance: CyclingDistance | None = None,
     time: RunningDistance | None = None,
-    year: int | None = None,
+    year: int | None = Query(None, ge=1, le=9998),
     session: Session = Depends(get_session),
     user_id: str = Depends(get_current_user_id),
 ):
@@ -68,117 +73,92 @@ def read_best_performances(
     else:
         raise HTTPException(status_code=400, detail="Unsupported sport")
 
-    performances = []
+    filters = [
+        col(Activity.user_id) == user_id,
+        col(Activity.status) == "created",
+        col(Activity.sport) == sport.value,
+    ]
+    if year is not None:
+        filters.extend(
+            [
+                col(Activity.start_time)
+                >= int(datetime.datetime(year, 1, 1).timestamp()),
+                col(Activity.start_time)
+                < int(datetime.datetime(year + 1, 1, 1).timestamp()),
+            ]
+        )
 
+    # Use the same activity set for the leaderboard and the full record history.
+    metric: Mapped[float | datetime.timedelta | None]
     if distance == CyclingDistance.longest or time == RunningDistance.longest:
-        query = """
-            SELECT a.*
-            FROM activity a
-            WHERE a.user_id = :user_id AND a.status = 'created'
-            AND a.sport = :sport AND a.total_distance > 0
-        """
-        params: dict[str, object] = {"user_id": user_id, "sport": sport.value}
-        if year is not None:
-            query += " AND EXTRACT(YEAR FROM to_timestamp(a.start_time)) = :year"
-            params["year"] = year
-
-        query += " ORDER BY a.total_distance DESC, a.start_time DESC, a.id LIMIT 10"
-        rows = session.execute(text(query).bindparams(**params)).all()  # ty: ignore[deprecated]
-        for row in rows:
-            activity = ActivityPublicWithoutTracepoints(**dict(row._mapping))
-            performances.append(
-                BestPerformanceItem(value=activity.total_distance, activity=activity)
-            )
         parameter = "longest"
-
+        metric = col(Activity.total_distance)
+        filters.append(metric > 0)
     elif sport == Sport.cycling:
-        assert distance is not None  # Validated above
-
-        # Convert distance enum to timedelta (minutes)
-        distance_mapping = {
-            CyclingDistance.one_minute: datetime.timedelta(minutes=1),
-            CyclingDistance.five_minutes: datetime.timedelta(minutes=5),
-            CyclingDistance.ten_minutes: datetime.timedelta(minutes=10),
-            CyclingDistance.twenty_minutes: datetime.timedelta(minutes=20),
-            CyclingDistance.one_hour: datetime.timedelta(minutes=60),
-            CyclingDistance.two_hours: datetime.timedelta(minutes=120),
-            CyclingDistance.four_hours: datetime.timedelta(minutes=240),
-        }
-
-        target_time = distance_mapping[distance]
-
-        # Query for cycling power performances
-        query = """
-            SELECT pp.power, a.*
-            FROM performancepower pp
-            JOIN activity a ON pp.activity_id = a.id
-            WHERE a.user_id = :user_id AND a.status = 'created'
-            AND pp.time = :target_time
-        """
-        params = {"user_id": user_id, "target_time": target_time}
-
-        if year is not None:
-            query += " AND EXTRACT(YEAR FROM to_timestamp(a.start_time)) = :year"
-            params["year"] = year
-
-        query += " ORDER BY pp.power DESC LIMIT 10"
-
-        power_performances = session.execute(text(query).bindparams(**params)).all()  # ty: ignore[deprecated]
-
-        for row in power_performances:
-            power = row[0]
-            activity_data = dict(row._mapping)
-            del activity_data["power"]  # Remove power from activity data
-            activity = ActivityPublicWithoutTracepoints(**activity_data)
-            performances.append(BestPerformanceItem(value=power, activity=activity))
-
+        assert distance is not None
         parameter = distance.value
-
+        metric = col(PerformancePower.power)
+        filters.extend(
+            [
+                col(PerformancePower.activity_id) == col(Activity.id),
+                col(PerformancePower.time)
+                == datetime.timedelta(minutes=int(parameter)),
+                metric > 0,
+            ]
+        )
     else:
-        assert time is not None  # Validated above
-
-        # Convert time enum to distance in meters
-        time_mapping = {
-            RunningDistance.one_km: 1000,
-            RunningDistance.five_km: 5000,
-            RunningDistance.ten_km: 10000,
-            RunningDistance.half_marathon: 21097.5,
-            RunningDistance.full_marathon: 42195,
-        }
-
-        target_distance = time_mapping[time]
-
-        # Query for running performances (best times)
-        query = """
-            SELECT EXTRACT(EPOCH FROM p.time) as time_seconds, a.*
-            FROM performance p
-            JOIN activity a ON p.activity_id = a.id
-            WHERE a.user_id = :user_id AND a.status = 'created'
-            AND p.distance = :target_distance
-            AND p.time IS NOT NULL
-        """
-        params = {"user_id": user_id, "target_distance": target_distance}
-
-        if year is not None:
-            query += " AND EXTRACT(YEAR FROM to_timestamp(a.start_time)) = :year"
-            params["year"] = year
-
-        query += " ORDER BY p.time ASC LIMIT 10"
-
-        running_performances = session.execute(text(query).bindparams(**params)).all()  # ty: ignore[deprecated]
-
-        for row in running_performances:
-            time_seconds = row[0]
-            activity_data = dict(row._mapping)
-            del activity_data["time_seconds"]  # Remove time_seconds from activity data
-            activity = ActivityPublicWithoutTracepoints(**activity_data)
-            performances.append(
-                BestPerformanceItem(value=time_seconds, activity=activity)
-            )
-
+        assert time is not None
         parameter = time.value
+        metric = col(Performance.time)
+        target = (
+            21097.5
+            if time == RunningDistance.half_marathon
+            else float(parameter) * 1000
+        )
+        filters.extend(
+            [
+                col(Performance.activity_id) == col(Activity.id),
+                col(Performance.distance) == target,
+                metric.is_not(None),
+            ]
+        )
+
+    faster = sport == Sport.running and parameter != "longest"
+    ordering = metric.asc() if faster else metric.desc()
+    ranked = (
+        select(Activity, metric)
+        .where(*filters)
+        .order_by(ordering, col(Activity.start_time).desc(), col(Activity.id))
+        .limit(10)
+    )
+    performances = [
+        BestPerformanceItem(
+            value=raw.total_seconds() if isinstance(raw, datetime.timedelta) else raw,
+            activity=ActivityPublicWithoutTracepoints.model_validate(
+                activity.model_dump()
+            ),
+        )
+        for activity, raw in session.exec(ranked)
+        if raw is not None
+    ]
+
+    progression: list[RecordPoint] = []
+    history = (
+        select(Activity.start_time, metric)
+        .where(*filters)
+        .order_by(col(Activity.start_time), col(Activity.id))
+    )
+    for start, raw in session.exec(history):
+        if raw is None:
+            continue
+        value = raw.total_seconds() if isinstance(raw, datetime.timedelta) else raw
+        if not progression or (
+            value < progression[-1].value if faster else value > progression[-1].value
+        ):
+            progression.append(RecordPoint(start_time=start, value=value))
 
     return BestPerformanceResponse(
+        progression=progression,
         sport=sport.value,
         parameter=parameter,
         performances=performances,
