@@ -159,7 +159,7 @@ const Header = () => {
                   },
                 }}
               >
-                {menus.map(({ to, label }) => (
+                {[...menus, { to: "/profile", label: "Profile" }].map(({ to, label }) => (
                   <MenuItem key={to} onClick={handleMenuClose}>
                     <NavLink
                       to={to}

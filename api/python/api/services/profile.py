@@ -1,4 +1,5 @@
 import datetime
+from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, col, select, text
 
@@ -13,8 +14,8 @@ class ProfileService:
     def __init__(self, session: Session):
         self.session = session
 
-    def get_user_profile(self, user_id: str) -> Profile:
-        current_date = datetime.datetime.now()
+    def get_user_profile(self, user_id: str, *, tz: ZoneInfo | None = None) -> Profile:
+        current_date = datetime.datetime.now(tz)
 
         overall_stats = self.session.execute(  # ty: ignore[deprecated]
             text("""
@@ -34,16 +35,16 @@ class ProfileService:
         yearly_stats = self.session.execute(  # ty: ignore[deprecated]
             text("""
                 SELECT
-                    EXTRACT(YEAR FROM TO_TIMESTAMP(start_time)) as year,
+                    EXTRACT(YEAR FROM TO_TIMESTAMP(start_time)
+                        AT TIME ZONE COALESCE(:tz, current_setting('TimeZone'))) as year,
                     sport,
                     COUNT(*) as n_activities,
                     COALESCE(SUM(total_distance), 0) as total_distance
                 FROM activity
                 WHERE user_id = :user_id AND status = 'created'
-                AND EXTRACT(YEAR FROM TO_TIMESTAMP(start_time)) >= 2013
                 GROUP BY year, sport
                 ORDER BY year, sport
-            """).bindparams(user_id=user_id)
+            """).bindparams(user_id=user_id, tz=tz.key if tz else None)
         ).all()
 
         yearly_dict: YearlyStats = {}
@@ -57,7 +58,9 @@ class ProfileService:
             }
 
         years_data = []
-        for year in range(STATISTICS_START_YEAR, current_date.year + 1):
+        years = set(range(STATISTICS_START_YEAR, current_date.year + 1))
+        years.update(year for year in yearly_dict if year < STATISTICS_START_YEAR)
+        for year in sorted(years):
             year_data = yearly_dict.get(year, {})
             years_data.append(
                 YearsStatistics(

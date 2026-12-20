@@ -181,8 +181,9 @@ export async function fetchActivityZones(id: string): Promise<{
   return transformed;
 }
 
-export async function fetchProfile(): Promise<Profile> {
-  const data = await apiCall("/profile/");
+export async function fetchProfile(timezone?: string): Promise<Profile> {
+  const params = timezone ? new URLSearchParams({ timezone }) : null;
+  const data = await apiCall(params ? `/profile/?${params}` : "/profile/");
   return validateResponse(data, ProfileValidator, "fetchProfile");
 }
 
