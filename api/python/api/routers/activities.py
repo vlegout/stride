@@ -2,6 +2,7 @@ import datetime
 import os
 import tempfile
 import uuid
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import (
     APIRouter,
@@ -14,9 +15,11 @@ from fastapi import (
     status,
 )
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, or_
+from sqlalchemy import select as sa_select
 from sqlalchemy.orm import selectinload
 from sqlmodel import Session, col, select
+from sqlmodel.sql.expression import SelectOfScalar
 
 from api.dependencies import (
     get_activity_service_dependency,
@@ -28,6 +31,7 @@ from api.model import (
     ActivityList,
     ActivityPublic,
     ActivityPublicWithoutTracepoints,
+    ActivityTotals,
     ActivityUpdate,
     ActivityZoneHeartRate,
     ActivityZoneHeartRatePublic,
@@ -41,12 +45,88 @@ from api.model import (
     PerformancePower,
     PreviousBest,
     Sport,
+    Tracepoint,
     Zone,
 )
 from api.services.activity import ActivityService
 from api.services.performance import POWER_TARGETS
 
 router = APIRouter()
+
+
+def _totals(session: Session, query: SelectOfScalar[Activity]) -> ActivityTotals:
+    rows = query.subquery().c
+    count, distance, duration, ascent, tss = (
+        session.connection()
+        .execute(
+            sa_select(
+                func.count(),
+                func.sum(rows.total_distance),
+                func.sum(rows.total_timer_time),
+                func.sum(rows.total_ascent),
+                func.sum(rows.training_stress_score),
+            )
+        )
+        .one()
+    )
+    return ActivityTotals(
+        count=count,
+        distance=distance or 0,
+        duration=duration or 0,
+        ascent=ascent or 0,
+        tss=tss or 0,
+    )
+
+
+def _week_page(
+    session: Session, query: SelectOfScalar[Activity], zone: str, page: int, limit: int
+) -> tuple[SelectOfScalar[Activity], int]:
+    try:
+        tz = ZoneInfo(zone)
+    except ValueError, ZoneInfoNotFoundError:
+        raise HTTPException(422, "Invalid week timezone") from None
+    # Page by non-empty local weeks, projecting only timestamps for the index.
+    times = query.subquery().c.start_time
+    weeks = sorted(
+        {
+            datetime.datetime.fromtimestamp(t, tz).isocalendar()[:2]
+            for t in session.exec(select(times))
+        },
+        reverse=True,
+    )
+    selected = weeks[(page - 1) * limit : page * limit]
+    if not selected:
+        return query.limit(0), len(weeks)
+    first = datetime.datetime.fromisocalendar(*selected[-1], 1).replace(tzinfo=tz)
+    end = datetime.datetime.fromisocalendar(*selected[0], 1).replace(
+        tzinfo=tz
+    ) + datetime.timedelta(weeks=1)
+    return query.where(
+        Activity.start_time >= int(first.timestamp()),
+        Activity.start_time < int(end.timestamp()),
+    ), len(weeks)
+
+
+def _routes(
+    session: Session, ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[tuple[float, float]]]:
+    routes: dict[uuid.UUID, list[tuple[float, float]]] = {}
+    points = session.exec(
+        select(Tracepoint.activity_id, Tracepoint.lon, Tracepoint.lat)
+        .where(
+            col(Tracepoint.activity_id).in_(ids),
+            col(Tracepoint.lon).is_not(None),
+            col(Tracepoint.lat).is_not(None),
+        )
+        .order_by(col(Tracepoint.timestamp))
+    )
+    for activity_id, lon, lat in points:
+        if lon is not None and lat is not None:
+            routes.setdefault(activity_id, []).append((lon, lat))
+    for key, route in routes.items():
+        if len(route) > 80:
+            routes[key] = [route[round(i * (len(route) - 1) / 79)] for i in range(80)]
+    return routes
 
 
 @router.get("/activities/", response_model=ActivityList)
@@ -59,11 +139,26 @@ def read_activities(
     sport: str = Query(default=None),
     min_distance: float = Query(default=None, ge=0),
     max_distance: float = Query(default=None, ge=0),
+    q: str = Query("", max_length=200),
+    start: int | None = Query(None, description="Inclusive start (Unix seconds)"),
+    end: int | None = Query(None, description="Exclusive end (Unix seconds)"),
+    previous_start: int | None = Query(None),
+    min_duration: float | None = Query(None, ge=0, description="Minutes"),
+    max_duration: float | None = Query(None, ge=0, description="Minutes"),
+    min_tss: float | None = Query(None, ge=0),
+    max_tss: float | None = Query(None, ge=0),
+    achievements: bool = Query(False),
+    training: bool = Query(False, description="Exclude races"),
+    summary: bool = Query(False),
+    preview: bool = Query(False),
+    week_zone: str | None = Query(
+        None, description="Page by weeks in this IANA timezone"
+    ),
     page: int = Query(default=1, ge=1),
     order: str = Query(default="desc", pattern="^(asc|desc)$"),
     order_by: str = Query(
         default="start_time",
-        pattern="^(total_distance|start_time|avg_speed|avg_power|total_ascent|total_calories|training_stress_score)$",
+        pattern="^(total_timer_time|avg_heart_rate|total_distance|start_time|avg_speed|avg_power|total_ascent|total_calories|training_stress_score)$",
     ),
 ):
     query = select(Activity).where(
@@ -89,30 +184,65 @@ def read_activities(
     if max_distance is not None:
         query = query.where(Activity.total_distance <= max_distance * 1000)
 
-    if order_by == "total_distance":
-        order_column = Activity.total_distance
-    elif order_by == "avg_speed":
-        order_column = Activity.avg_speed  # type: ignore[assignment]
-    elif order_by == "avg_power":
-        order_column = Activity.avg_power  # type: ignore[assignment]
-    elif order_by == "total_ascent":
-        order_column = Activity.total_ascent  # type: ignore[assignment]
-    elif order_by == "total_calories":
-        order_column = Activity.total_calories  # type: ignore[assignment]
-    elif order_by == "training_stress_score":
-        order_column = Activity.training_stress_score  # type: ignore[assignment]
+    if training:
+        query = query.where(col(Activity.race).is_(False))
+    if q.strip():
+        query = query.where(
+            or_(
+                *(
+                    col(field).icontains(q.strip(), autoescape=True)
+                    for field in (
+                        Activity.title,
+                        Activity.description,
+                        Activity.city,
+                        Activity.subdivision,
+                        Activity.country,
+                    )
+                )
+            )
+        )
+    if achievements:
+        query = query.where(col(Activity.id).in_(select(Notification.activity_id)))
+    if min_duration is not None:
+        query = query.where(Activity.total_timer_time >= min_duration * 60)
+    if max_duration is not None:
+        query = query.where(Activity.total_timer_time <= max_duration * 60)
+    if min_tss is not None:
+        query = query.where(col(Activity.training_stress_score) >= min_tss)
+    if max_tss is not None:
+        query = query.where(col(Activity.training_stress_score) <= max_tss)
+
+    previous = None
+    if summary and previous_start is not None and start is not None:
+        previous = _totals(
+            session,
+            query.where(
+                Activity.start_time >= previous_start, Activity.start_time < start
+            ),
+        )
+    if start is not None:
+        query = query.where(Activity.start_time >= start)
+    if end is not None:
+        query = query.where(Activity.start_time < end)
+
+    totals = _totals(session, query) if summary else None
+    if week_zone is not None:
+        if map or limit > 10:
+            raise HTTPException(
+                422, "Weekly pages support up to 10 weeks without full maps"
+            )
+        query, total = _week_page(session, query, week_zone, page, limit)
     else:
-        order_column = Activity.start_time
+        total = (
+            totals.count
+            if totals
+            else session.exec(select(func.count()).select_from(query.subquery())).one()
+        )
+        query = query.offset((page - 1) * limit).limit(limit)
 
-    if order == "asc":
-        query = query.order_by(order_column.asc())  # type: ignore
-    else:
-        query = query.order_by(order_column.desc())  # type: ignore
-
-    total = session.exec(select(func.count()).select_from(query.subquery())).one()
-
-    query = query.offset((page - 1) * limit).limit(limit)
-
+    order_column = col(getattr(Activity, order_by))
+    ordering = order_column.asc() if order == "asc" else order_column.desc()
+    query = query.order_by(ordering.nulls_last(), col(Activity.id))
     activities = session.exec(query).all()
 
     notification_counts = {}
@@ -132,10 +262,12 @@ def read_activities(
     if map:
         activity_models = [ActivityPublic.model_validate(a) for a in activities]
     else:
+        routes = _routes(session, activity_ids) if preview and activities else {}
         activity_models = [
             ActivityPublicWithoutTracepoints.model_validate(
                 {
                     **a.model_dump(),
+                    "route": routes.get(a.id, []),
                     "notification_count": notification_counts.get(a.id, 0),
                 }
             )
@@ -143,6 +275,8 @@ def read_activities(
         ]
 
     return ActivityList(
+        totals=totals,
+        previous=previous,
         activities=activity_models,
         pagination=Pagination(
             page=page,

@@ -25,7 +25,6 @@ import { useAuthStore } from "../store";
 const menus = [
   { to: "/", label: "Dashboard" },
   { to: "/activities", label: "Activities" },
-  { to: "/weeks", label: "Training log" },
   { to: "/fitness", label: "Fitness" },
   { to: "/best", label: "Records" },
   { to: "/heatmap", label: "Heatmap" },
@@ -51,7 +50,7 @@ const Header = () => {
   };
 
   return (
-    <Box sx={{ flexGrow: 1 }}>
+    <Box>
       <AppBar
         position="static"
         elevation={0}
@@ -100,8 +99,8 @@ const Header = () => {
                   { ...menus[0], icon: DashboardOutlined },
                   { ...menus[1], icon: DirectionsRun },
                   { to: "/upload", label: "Upload", icon: AddIcon },
-                  { ...menus[3], icon: Insights },
-                  { ...menus[4], icon: EmojiEventsOutlined },
+                  { ...menus[2], icon: Insights },
+                  { ...menus[3], icon: EmojiEventsOutlined },
                 ].map(({ to, label, icon: Icon }) => (
                   <Box
                     component={NavLink}

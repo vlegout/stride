@@ -1,4 +1,4 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, ScrollRestoration, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Container from "@mui/material/Container";
 import { AnimatePresence } from "framer-motion";
@@ -20,6 +20,7 @@ const Layout = () => {
         pb: { xs: "calc(70px + env(safe-area-inset-bottom))", md: 0 },
       }}
     >
+      <ScrollRestoration />
       <Header />
       <Box
         component="main"

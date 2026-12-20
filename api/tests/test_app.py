@@ -20,9 +20,11 @@ from api.model import (
     Activity,
     HeatmapPolyline,
     HeatmapPublic,
+    Notification,
     Performance,
     PerformancePower,
     Profile,
+    Tracepoint,
     User,
 )
 from fastapi import HTTPException
@@ -585,6 +587,127 @@ class _AuthenticatedTestCase(unittest.TestCase):
 
     def tearDown(self):
         app.dependency_overrides.clear()
+
+
+class TestActivityLog(_AuthenticatedTestCase):
+    def setUp(self):
+        super().setUp()
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        session = Session(engine)
+        self.addCleanup(session.close)
+        app.dependency_overrides[get_session] = lambda: session
+        self.start = int(
+            datetime.datetime(2025, 1, 5, 23, tzinfo=datetime.UTC).timestamp()
+        )
+        run = _make_activity(
+            start_time=self.start,
+            description="Steady 80% effort",
+            total_distance=5000,
+            total_timer_time=1500,
+            training_stress_score=45,
+            race=True,
+        )
+        session.add_all(
+            [
+                run,
+                _make_activity(
+                    start_time=self.start + 1,
+                    total_distance=1000,
+                    total_timer_time=300,
+                    training_stress_score=None,
+                    race=False,
+                ),
+                _make_activity(
+                    start_time=self.start - 1, total_distance=3000, race=False
+                ),
+                _make_activity(start_time=self.start, user_id="someone-else"),
+                _make_activity(start_time=self.start, status="deleted"),
+                Notification(
+                    activity_id=run.id,
+                    type="best_effort_yearly",
+                    distance=5000,
+                    message="Best run",
+                ),
+            ]
+        )
+        for i in reversed(range(120)):
+            session.add(
+                Tracepoint(
+                    id=uuid.uuid4(),
+                    activity_id=run.id,
+                    timestamp=datetime.datetime.fromtimestamp(
+                        self.start + i, datetime.UTC
+                    ),
+                    lat=45,
+                    lon=i,
+                    distance=i,
+                    heart_rate=120,
+                    speed=3,
+                )
+            )
+        session.commit()
+
+    def log(self, **params):
+        response = self.client.get(
+            "/activities/",
+            params={"summary": True, **params},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    def test_summaries_independent_of_page_and_scoped_to_user_and_period(self):
+        data = self.log(
+            start=self.start,
+            end=self.start + 2,
+            previous_start=self.start - 1,
+            limit=1,
+            order_by="total_timer_time",
+            preview=True,
+        )
+        self.assertEqual(data["totals"]["count"], 2)
+        self.assertEqual(data["totals"]["distance"], 6000)
+        self.assertEqual(data["totals"]["duration"], 1800)
+        self.assertEqual(data["totals"]["tss"], 45)
+        self.assertEqual(data["previous"]["distance"], 3000)
+        self.assertEqual(len(data["activities"]), 1)
+        route = data["activities"][0]["route"]
+        self.assertEqual((route[0], route[-1], len(route)), ([0, 45], [119, 45], 80))
+        self.assertNotIn("tracepoints", data["activities"][0])
+
+    def test_search_ranges_achievements_and_training(self):
+        for filters in [
+            {"q": "80%"},
+            {"q": "STEADY"},
+            {"achievements": True},
+            {"min_duration": 25, "max_duration": 25},
+            {"min_tss": 45, "max_tss": 45},
+            {"race": True},
+        ]:
+            self.assertEqual(self.log(**filters)["totals"]["count"], 1, filters)
+        self.assertEqual(self.log(q="PARIS", training=True)["totals"]["count"], 2)
+        self.assertEqual(self.log(q="test run", end=self.start)["totals"]["count"], 1)
+        self.assertEqual(self.log(q="_")["totals"]["count"], 0)
+        self.assertEqual(self.log(q="steady", max_tss=44)["activities"], [])
+
+    def test_week_pages_use_local_monday(self):
+        data = self.log(week_zone="Europe/Paris", limit=1)
+        self.assertEqual(data["pagination"]["total"], 2)
+        self.assertEqual(len(data["activities"]), 2)
+        self.assertEqual(
+            len(self.log(week_zone="Europe/Paris", limit=1, page=2)["activities"]), 1
+        )
+        self.assertEqual(len(self.log(week_zone="UTC", limit=1)["activities"]), 3)
+        self.assertEqual(
+            self.client.get(
+                "/activities/?week_zone=Invalid", headers=self.auth_headers
+            ).status_code,
+            422,
+        )
 
 
 class TestReadActivities(_AuthenticatedTestCase):

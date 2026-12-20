@@ -1,7 +1,7 @@
 import { StrictMode, lazy, Suspense } from "react";
 import { MotionConfig } from "framer-motion";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, RouterProvider, Navigate } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import CssBaseline from "@mui/material/CssBaseline";
 import { ThemeProvider } from "@mui/material/styles";
@@ -14,7 +14,6 @@ import LoadingIndicator from "./components/LoadingIndicator";
 const Home = lazy(() => import("./pages/Home"));
 const ActivitiesPage = lazy(() => import("./pages/Activities"));
 const ActivityPage = lazy(() => import("./pages/Activity"));
-const WeeksPage = lazy(() => import("./pages/Weeks"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Upload = lazy(() => import("./pages/Upload"));
@@ -67,7 +66,7 @@ const router = createBrowserRouter([
       },
       {
         path: "/weeks",
-        element: <WeeksPage />,
+        element: <Navigate replace to="/activities?view=weekly" />,
       },
       {
         path: "/profile",
