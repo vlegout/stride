@@ -130,3 +130,38 @@ class TestStorageService:
         assert b"title: Morning Run" in put_object_call["Body"]
         assert b"race: true" in put_object_call["Body"]
         assert yaml.safe_load(put_object_call["Body"])["description"] == description
+
+    @patch("api.services.storage.boto3.client")
+    def test_fit_download_url(self, mock_boto_client):
+        client = mock_boto_client.return_value
+        client.generate_presigned_url.return_value = "https://signed"
+        service = StorageService()
+
+        assert service.fit_download_url("ride.fit", 900) == "https://signed"
+        client.head_object.assert_called_once_with(
+            Bucket=service.bucket, Key="data/fit/ride.fit"
+        )
+        client.generate_presigned_url.assert_called_once_with(
+            "get_object",
+            Params={
+                "Bucket": service.bucket,
+                "Key": "data/fit/ride.fit",
+                "ResponseContentDisposition": 'attachment; filename="ride.fit"',
+                "ResponseContentType": "application/octet-stream",
+            },
+            ExpiresIn=900,
+        )
+
+    @pytest.mark.parametrize(
+        ("code", "message"),
+        [("404", "File not found"), ("403", "Failed to read file")],
+    )
+    @patch("api.services.storage.boto3.client")
+    def test_fit_download_url_errors(self, mock_boto_client, code, message):
+        client = mock_boto_client.return_value
+        client.head_object.side_effect = ClientError(
+            {"Error": {"Code": code, "Message": "x"}}, "HeadObject"
+        )
+        with pytest.raises(StorageServiceError, match=message):
+            StorageService().fit_download_url("ride.fit", 900)
+        client.generate_presigned_url.assert_not_called()
