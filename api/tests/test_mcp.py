@@ -16,6 +16,7 @@ from api.model import (
     Profile,
     User,
 )
+from api.services.exceptions import StorageServiceError
 from fastapi.testclient import TestClient
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
@@ -207,6 +208,7 @@ def test_tools_list(client):
         "list_activities",
         "get_activity",
         "get_activity_zones",
+        "get_fit_file",
         "get_best_performances",
         "get_power_profile",
         "get_fitness",
@@ -357,3 +359,34 @@ def test_other_tools(client, session):
         activity_id=str(session.exec(select(Activity)).one().id),
     )
     assert zones == {"pace": [], "power": [], "heart_rate": []}
+
+
+def test_get_fit_file(client, session):
+    ride = _activity(fit="ride.fit")
+    other = _activity(OTHER_ID, fit="other.fit")
+    deleted = _activity(fit="deleted.fit", status="deleted")
+    session.add_all([ride, other, deleted])
+    session.commit()
+    token = _api_token(client)
+
+    with patch("api.mcp_server.get_storage_service") as storage:
+        storage.return_value.fit_download_url.return_value = "https://s3/ride.fit"
+        result = _call(client, token, "get_fit_file", activity_id=str(ride.id))
+        assert result["filename"] == "ride.fit"
+        assert result["url"] == "https://s3/ride.fit"
+        assert datetime.datetime.fromisoformat(result["expires_at"]) > (
+            datetime.datetime.now(datetime.UTC)
+        )
+        storage.return_value.fit_download_url.assert_called_once_with("ride.fit", 900)
+
+        for activity in (other, deleted):
+            assert _call(
+                client, token, "get_fit_file", activity_id=str(activity.id)
+            ) == ("Error executing tool get_fit_file: Activity not found")
+
+        storage.return_value.fit_download_url.side_effect = StorageServiceError(
+            "File not found in object storage: data/fit/ride.fit"
+        )
+        assert "File not found" in _call(
+            client, token, "get_fit_file", activity_id=str(ride.id)
+        )

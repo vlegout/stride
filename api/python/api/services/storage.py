@@ -94,3 +94,29 @@ class StorageService:
             raise StorageServiceError(
                 f"Failed to download file from object storage: {e!s}"
             ) from e
+
+    def fit_download_url(self, fit_filename: str, expires_in: int) -> str:
+        s3_key = f"data/fit/{fit_filename}"
+        try:
+            self.client.head_object(Bucket=self.bucket, Key=s3_key)
+        except ClientError as e:
+            error_code = e.response.get("Error", {}).get("Code", "")
+            if error_code in ("404", "NoSuchKey", "NotFound"):
+                raise StorageServiceError(
+                    f"File not found in object storage: {s3_key}"
+                ) from e
+            raise StorageServiceError(
+                f"Failed to read file from object storage: {e!s}"
+            ) from e
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self.bucket,
+                "Key": s3_key,
+                "ResponseContentDisposition": (
+                    f'attachment; filename="{fit_filename}"'
+                ),
+                "ResponseContentType": "application/octet-stream",
+            },
+            ExpiresIn=expires_in,
+        )

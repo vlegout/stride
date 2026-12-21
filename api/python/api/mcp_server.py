@@ -11,14 +11,14 @@ from mcp.server.mcpserver import Context, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp_types import ToolAnnotations
-from sqlmodel import Session
+from sqlmodel import Session, select
 from starlette.routing import Route
 from starlette.types import Receive, Scope, Send
 
 from api.db import engine
 from api.dependencies import MCP_PATH, get_timezone
 from api.fitness import calculate_fitness_and_weekly_data, get_ftp_data
-from api.model import Sport
+from api.model import Activity, Sport
 from api.routers.activities import (
     read_activities,
     read_activity,
@@ -31,6 +31,8 @@ from api.routers.best import (
     read_power_profile,
 )
 from api.routers.weeks import read_weeks
+from api.services import get_storage_service
+from api.services.exceptions import StorageServiceError
 from api.services.performance import POWER_TARGETS
 from api.services.profile import ProfileService
 
@@ -39,7 +41,7 @@ recorded from FIT files. Units: distances in meters, durations in seconds, speed
 km/h, power in watts, heart rate in beats per minute, ascent in meters. Timestamps \
 (start_time, timestamp) are Unix seconds; start_date gives the same moment in ISO 8601 \
 (UTC). Use list_activities to find activities, then get_activity for laps and best \
-efforts of one activity."""
+efforts of one activity, and get_fit_file for a link to its original FIT file."""
 
 LIST_EXCLUDE = {
     "fit",
@@ -69,6 +71,8 @@ DETAIL_EXCLUDE = {
     "created_at",
     "updated_at",
 }
+
+FIT_URL_EXPIRES_IN = 15 * 60
 
 mcp = MCPServer(name="Stride", instructions=INSTRUCTIONS)
 
@@ -252,6 +256,40 @@ def get_activity(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
         if p.time.total_seconds() in POWER_TARGETS
     ]
     return data
+
+
+@_tool("Get FIT file")
+def get_fit_file(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
+    """Get a link to download the original FIT file of one activity, as recorded
+    by the device. The link is valid for 15 minutes and needs no authentication;
+    give it to the user or fetch it, for example with curl -o.
+
+    Args:
+        activity_id: The activity id, as returned by list_activities.
+    """
+    user_id = _user_id(ctx)
+    with _session() as session:
+        activity = session.exec(
+            select(Activity).where(
+                Activity.id == activity_id,
+                Activity.user_id == user_id,
+                Activity.status == "created",
+            )
+        ).first()
+    if activity is None:
+        raise ToolError("Activity not found")
+    try:
+        url = get_storage_service().fit_download_url(activity.fit, FIT_URL_EXPIRES_IN)
+    except StorageServiceError as e:
+        raise ToolError(str(e)) from None
+    expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
+        seconds=FIT_URL_EXPIRES_IN
+    )
+    return {
+        "filename": activity.fit,
+        "url": url,
+        "expires_at": expires_at.isoformat(),
+    }
 
 
 @_tool("Get activity zones")
