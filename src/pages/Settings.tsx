@@ -11,6 +11,7 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 
 import { fetchCurrentUser, updateUser } from "../api";
+import ApiTokens from "../components/ApiTokens";
 import QueryBoundary from "../components/QueryBoundary";
 import { PageHeader, DataTable, SectionContainer, type Column } from "../components/ui";
 import { useAuthStore } from "../store";
@@ -121,6 +122,7 @@ const Settings = () => {
                   />
                 ))}
               </Box>
+              <ApiTokens />
             </SectionContainer>
           </Box>
         );

@@ -290,6 +290,18 @@ export const UserUpdate = type({
 });
 export type UserUpdate = typeof UserUpdate.infer;
 
+export const ApiToken = type({
+  id: "string",
+  name: "string",
+  prefix: "string",
+  created_at: "string",
+  last_used_at: "string | null",
+});
+export type ApiToken = typeof ApiToken.infer;
+
+export const ApiTokenCreated = ApiToken.and({ token: "string" });
+export type ApiTokenCreated = typeof ApiTokenCreated.infer;
+
 export const Token = type({
   access_token: "string",
   token_type: "string",
