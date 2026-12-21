@@ -39,12 +39,13 @@ class ActivityService:
         fit_filename: str,
         title: str,
         race: bool,
+        description: str = "",
     ) -> Activity:
         activity, laps, tracepoints = get_activity_from_fit(
             session=self.session,
             fit_file=fit_file_path,
             title=title,
-            description="",
+            description=description,
             race=race,
             fit_name=fit_filename,
         )
@@ -90,6 +91,7 @@ class ActivityService:
                 fit_file_path=fit_file_path,
                 fit_filename=fit_filename,
                 title=title,
+                description=description,
                 race=race,
             )
         except Exception as e:

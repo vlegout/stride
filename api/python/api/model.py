@@ -73,6 +73,7 @@ class UserUpdate(BaseModel):
 
 class ActivityUpdate(BaseModel):
     title: str | None = None
+    description: str | None = None
     race: bool | None = None
 
 

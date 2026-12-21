@@ -291,7 +291,7 @@ function SearchField({ value, update }: { value: string; update: UpdateLog }) {
           update({ q: text }, true);
         }
       }}
-      placeholder={compact ? "Search" : "Search title, location or notes"}
+      placeholder={compact ? "Search" : "Search title, location or description"}
       sx={{ flex: 1, bgcolor: "white", minWidth: 0 }}
       slotProps={{
         htmlInput: { "aria-label": "Search activities", maxLength: 200 },

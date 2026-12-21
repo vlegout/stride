@@ -6,17 +6,20 @@ import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Alert, 
 import type { AxiosError } from "axios";
 
 import { updateActivity, deleteActivity } from "../api";
+import { ActivityDescriptionField } from "./ActivityDescription";
 import { FormField } from "./ui";
 import type { Activity, ActivityUpdate } from "../types";
 
 interface EditActivityModalProps {
   open: boolean;
+  focusDescription?: boolean;
   onClose: () => void;
   activity: Activity;
 }
 
-const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) => {
+const EditActivityModal = ({ open, onClose, activity, focusDescription = false }: EditActivityModalProps) => {
   const [title, setTitle] = useState(activity.title);
+  const [description, setDescription] = useState(activity.description ?? "");
   const [race, setRace] = useState(activity.race);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -26,7 +29,11 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
 
   const updateMutation = useMutation({
     mutationFn: (updates: ActivityUpdate) => updateActivity(activity.id, updates),
-    onSuccess: () => {
+    onSuccess: (_, updates) => {
+      queryClient.setQueryData<Activity>(
+        ["activityId", activity.id],
+        (current) => current && { ...current, ...updates },
+      );
       invalidateActivityQueries(queryClient);
 
       onClose();
@@ -67,6 +74,9 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
     if (trimmedTitle !== activity.title) {
       updates.title = trimmedTitle;
     }
+    if (description.trim() !== (activity.description ?? "").trim()) {
+      updates.description = description.trim() || null;
+    }
     if (race !== activity.race) {
       updates.race = race;
     }
@@ -90,6 +100,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   const handleClose = () => {
     if (updateMutation.isPending || deleteMutation.isPending) return;
     setTitle(activity.title);
+    setDescription(activity.description ?? "");
     setRace(activity.race);
     setError(null);
     setConfirmDelete(false);
@@ -97,7 +108,15 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
   };
 
   return (
-    <Dialog key={activity.id} open={open} onClose={handleClose} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      maxWidth="sm"
+      fullWidth
+      slotProps={{
+        paper: { sx: { mx: { xs: 1.5, sm: 4 }, width: { xs: "calc(100% - 24px)", sm: "calc(100% - 64px)" } } },
+      }}
+    >
       <DialogTitle>Edit Activity</DialogTitle>
       <DialogContent>
         {error && (
@@ -106,7 +125,11 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
           </Alert>
         )}
 
-        <Box component="form" onSubmit={handleSubmit} sx={{ display: "flex", flexDirection: "column", gap: 3, pt: 1 }}>
+        <Box
+          component="form"
+          onSubmit={handleSubmit}
+          sx={{ display: "flex", flexDirection: "column", gap: { xs: 2, sm: 3 }, pt: 1 }}
+        >
           <FormField
             type="text"
             label="Activity Title"
@@ -115,6 +138,13 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
             required
             disabled={updateMutation.isPending || deleteMutation.isPending}
             placeholder="Enter activity title"
+          />
+
+          <ActivityDescriptionField
+            value={description}
+            onChange={setDescription}
+            disabled={updateMutation.isPending || deleteMutation.isPending}
+            autoFocus={focusDescription}
           />
 
           <FormField
@@ -128,7 +158,15 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
           />
         </Box>
       </DialogContent>
-      <DialogActions sx={{ justifyContent: "space-between" }}>
+      <DialogActions
+        disableSpacing
+        sx={{
+          justifyContent: "space-between",
+          flexWrap: "wrap",
+          gap: 1,
+          "& button": { px: { xs: 1, sm: 2 }, minWidth: 0 },
+        }}
+      >
         <Button
           onClick={handleDelete}
           color={confirmDelete ? "error" : "inherit"}
@@ -145,7 +183,7 @@ const EditActivityModal = ({ open, onClose, activity }: EditActivityModalProps) 
             "Delete"
           )}
         </Button>
-        <Box>
+        <Box sx={{ display: "flex", ml: "auto", flexWrap: "wrap", justifyContent: "flex-end" }}>
           <Button onClick={handleClose} disabled={updateMutation.isPending || deleteMutation.isPending} sx={{ mr: 1 }}>
             Cancel
           </Button>

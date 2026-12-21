@@ -147,6 +147,7 @@ class TestActivityService:
             fit_filename="test.fit",
             title="Morning Run",
             race=False,
+            description="Hills\n\nEasy finish",
         )
 
         assert result == running_activity
@@ -156,7 +157,7 @@ class TestActivityService:
             session=mock_session,
             fit_file="/tmp/test.fit",
             title="Morning Run",
-            description="",
+            description="Hills\n\nEasy finish",
             race=False,
             fit_name="test.fit",
         )
@@ -172,6 +173,7 @@ class TestActivityService:
             fit_filename="test.fit",
             title="Morning Run",
             race=False,
+            description="Hills\n\nEasy finish",
         )
 
         mock_zone_service.calculate_activity_zones.assert_called_once()

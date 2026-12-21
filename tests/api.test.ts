@@ -567,7 +567,8 @@ describe("API", () => {
       const mockActivity = createMockActivity({ title: "New Activity", sport: "cycling" });
       mockedAxios.post.mockResolvedValue({ data: mockActivity });
 
-      const result = await api.uploadActivity(mockFile, "New Activity", true);
+      const description = "Échauffement 🏃\n\nEasy finish";
+      const result = await api.uploadActivity(mockFile, "New Activity", true, description);
 
       expect(mockedAxios.post).toHaveBeenCalledWith("/activities/", expect.any(FormData), {
         headers: {
@@ -579,9 +580,17 @@ describe("API", () => {
       const formData = mockedAxios.post.mock.calls[0][1] as FormData;
       expect(formData.get("fit_file")).toBe(mockFile);
       expect(formData.get("title")).toBe("New Activity");
+      expect(formData.get("description")).toBe(description);
       expect(formData.get("race")).toBe("true");
 
       expect(result).toEqual(mockActivity);
+    });
+
+    it("allows uploading without a description", async () => {
+      mockedAxios.post.mockResolvedValue({ data: createMockActivity() });
+      await api.uploadActivity(new File(["test"], "activity.fit"), "New Activity", false);
+      const data = mockedAxios.post.mock.calls[0][1] as FormData;
+      expect(data.has("description")).toBe(false);
     });
 
     it("should throw error when no valid token for upload", async () => {

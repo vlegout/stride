@@ -986,6 +986,29 @@ class TestCreateActivity(_AuthenticatedTestCase):
         )
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["title"], "New Activity")
+        self.assertEqual(
+            mock_service.create_activity.call_args.kwargs["description"], ""
+        )
+
+    def test_creation_with_description(self):
+        self.mock_session.exec.return_value.first.return_value = None
+        mock_service = MagicMock()
+        app.dependency_overrides[get_activity_service_dependency] = lambda: mock_service
+        description = "Échauffement\n\n" + "Rep 1 🏃\n" * 500
+        mock_service.create_activity.return_value = _make_activity(
+            description=description
+        )
+        response = self.client.post(
+            "/activities/",
+            files={"fit_file": ("run.fit", b"fitdata", "application/octet-stream")},
+            data={"title": "Hill repeats", "description": description},
+            headers=self.auth_headers,
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(
+            mock_service.create_activity.call_args.kwargs["description"], description
+        )
+        self.assertEqual(response.json()["description"], description)
 
     def test_handles_processing_error(self):
         self.mock_session.exec.return_value.first.return_value = None
@@ -1030,6 +1053,22 @@ class TestDeleteActivity(_AuthenticatedTestCase):
 
 class TestUpdateActivity(_AuthenticatedTestCase):
     """Test PATCH /activities/{id}/ endpoint logic."""
+
+    def test_edit_and_clear_description(self):
+        activity = _make_activity()
+        self.mock_session.exec.return_value.first.return_value = activity
+        description = "Trail run\n\n" + "Montée 🏔️ " * 500
+        for changes, expected in [
+            ({"description": description}, description),
+            ({"title": "Renamed"}, description),
+            ({"description": None}, None),
+        ]:
+            response = self.client.patch(
+                f"/activities/{activity.id}/", json=changes, headers=self.auth_headers
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["description"], expected)
+            self.assertEqual(activity.description, expected)
 
     def test_updates_title(self):
         activity = _make_activity(title="Old Title")

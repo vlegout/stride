@@ -86,6 +86,22 @@ describe("ActivityBox", () => {
     cleanup();
   });
 
+  it("renders descriptions as plain text with line breaks on the detail page", () => {
+    const description = "Felt good 🏃\n\n<img src='test'> Second paragraph";
+    renderWithProviders(<ActivityBox isDetailed activity={createMockActivity({ description })} />);
+    const paragraph = screen.getByText(/Second paragraph/);
+    expect(paragraph.textContent).toBe(description);
+    expect(paragraph.querySelector("img")).toBeNull();
+    expect(paragraph).toHaveStyle({ whiteSpace: "pre-wrap" });
+    expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the compact activity row free of long descriptions", () => {
+    renderWithProviders(<ActivityBox activity={createMockActivity({ description: "Long workout notes" })} />);
+    expect(screen.queryByText("Long workout notes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add description" })).not.toBeInTheDocument();
+  });
+
   it("renders activity title", () => {
     const activity = createMockActivity({ title: "Treadmill 5k" });
     renderWithProviders(<ActivityBox activity={activity} />);
