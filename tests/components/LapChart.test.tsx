@@ -1,195 +1,122 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
-import { ThemeProvider, createTheme } from "@mui/material/styles";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import LapChart from "../../src/components/LapChart";
-import type { Lap } from "../../src/types";
+import { chartBounds, smooth, splits, zoneRows } from "../../src/components/activityAnalysis";
+import { createMockActivity } from "../mocks/apiMocks";
 
-vi.mock("react-konva", () => ({
-  Stage: ({ children, width, height }: { children: React.ReactNode; width: number; height: number }) => (
-    <div data-testid="konva-stage" data-width={width} data-height={height}>
-      {children}
-    </div>
-  ),
-  Layer: ({ children }: { children: React.ReactNode }) => <div data-testid="konva-layer">{children}</div>,
-  Rect: ({ name, fill }: { name: string; fill: string }) => (
-    <div data-testid="konva-rect" data-name={name} data-fill={fill} />
-  ),
-  Text: ({ text, x, y }: { text: string; x: number; y: number }) => (
-    <div data-testid="konva-text" data-text={text} data-x={x} data-y={y}>
-      {text}
-    </div>
-  ),
-  Line: () => <div data-testid="konva-line" />,
+function lap(index: number, total_distance: number, total_timer_time: number) {
+  return {
+    index,
+    start_time: 1000 + index * 300,
+    total_distance,
+    total_timer_time,
+    total_elapsed_time: total_timer_time,
+    avg_heart_rate: 130 + index,
+    max_heart_rate: 150,
+    max_speed: null,
+  };
+}
+const tracepoints = [0, 600, 1400, 2000, 2400].map((distance, i) => ({
+  timestamp: new Date(distance * 300).toISOString(),
+  distance,
+  altitude: distance / 100,
+  heart_rate: [120, 120, 155, 130, 130][i],
+  speed: [12, 10, 9, 12, 12][i],
+  power: null,
+  temperature: null,
+  cadence: null,
 }));
+const activity = createMockActivity({ tracepoints, total_distance: 2410, total_elapsed_time: 723, avg_speed: 12 });
+const laps = [lap(0, 1000, 295), lap(1, 1000, 305), lap(2, 410, 111)];
+afterEach(cleanup);
 
-const theme = createTheme();
-
-const renderWithTheme = (ui: React.ReactElement) => {
-  return render(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
-};
-
-const createMockLap = (overrides: Partial<Lap> = {}, index = 0): Lap => ({
-  index,
-  start_time: index * 300,
-  total_elapsed_time: 300,
-  total_timer_time: 300,
-  total_distance: 1000,
-  max_heart_rate: 170,
-  avg_heart_rate: 150,
-  max_speed: 4.5,
-  ...overrides,
+describe("Splits", () => {
+  it("shows elapsed bounds separately from recorded timer pace", () => {
+    const split = splits([{ ...laps[0], total_elapsed_time: 300 }], activity).recorded[0];
+    expect(split).toMatchObject({ seconds: 295, interval: { start: 0, end: 300 }, elevation: 10 });
+  });
+  it("compares whole laps, excluding the quick partial from rankings", () => {
+    const select = vi.fn();
+    render(<LapChart sport="running" activity={activity} laps={laps} onSelect={select} />);
+    expect(screen.getByRole("button", { name: /Fastest/ })).toHaveTextContent("4:55");
+    expect(screen.getByRole("button", { name: /Slowest/ })).toHaveTextContent("5:05");
+    const partial = screen.getByRole("button", { name: /Partial/ });
+    expect(partial).toHaveTextContent("0.41 km");
+    fireEvent.click(partial);
+    expect(select).toHaveBeenCalledWith({
+      label: "Lap 3",
+      intervals: [{ start: 600, end: 711, start_distance: 2000, end_distance: 2410 }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "1 km" }));
+    expect(screen.getByText(/including pauses/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Partial/ }));
+    expect(select).toHaveBeenLastCalledWith({
+      label: "Kilometre 3",
+      intervals: [{ start: 600, end: 723, start_distance: 2000, end_distance: 2410 }],
+    });
+  });
+  it("interpolates distance crossings, weights heart rate by time and includes the unsampled finish", () => {
+    const { auto } = splits([], activity);
+    expect(auto.map((s) => s.seconds)).toEqual([300, 300, 123]);
+    expect(auto.map((s) => s.hr)).toEqual([120, 141, 130]);
+    expect(auto.map((s) => s.elevation)).toEqual([10, 10, 4]);
+    expect(auto[2].partial).toBe(true);
+  });
+  it("does not create automatic splits from a stationary or reversing trace", () => {
+    expect(splits([], { ...activity, tracepoints: [tracepoints[0], tracepoints[0]] }).auto).toEqual([]);
+    expect(splits([], { ...activity, tracepoints: [tracepoints[0], tracepoints[2], tracepoints[1]] }).auto).toEqual([]);
+    const { container } = render(<LapChart sport="running" laps={[]} />);
+    expect(container.firstChild).toBeNull();
+  });
+  it("keeps long workouts compact and expands the complete lap list", () => {
+    render(<LapChart sport="cycling" laps={Array.from({ length: 25 }, (_, i) => lap(i, 1000, 120))} />);
+    const toggle = screen.getByRole("button", { name: "Show all 25 splits" });
+    expect(screen.queryByText("25")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByText("25")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show fewer splits" }));
+    expect(screen.queryByText("25")).toBeNull();
+  });
+  it("uses km/h for cycling and pace per 100 m for swims, including rest laps", () => {
+    const view = render(<LapChart sport="cycling" laps={[lap(0, 1000, 120)]} />);
+    expect(screen.getByText(/Average 30.0 km\/h/)).toBeVisible();
+    view.rerender(<LapChart sport="swimming" laps={[lap(0, 200, 210), lap(1, 0, 20)]} />);
+    expect(screen.getByText("1:45")).toBeVisible();
+    expect(screen.getByText("0 m")).toBeInTheDocument();
+  });
 });
 
-const createMockLaps = (count: number, baseTime = 300): Lap[] =>
-  Array.from({ length: count }, (_, i) =>
-    createMockLap(
-      {
-        total_timer_time: baseTime + ((i % 3) * 10 - 10),
-        total_distance: 1000,
-      },
-      i,
-    ),
-  );
-
-describe("LapChart", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
+describe("Analysis", () => {
+  it("uses a trailing window in seconds without filling missing readings or spanning pauses", () => {
+    const data = [10, 20, NaN, 30, 40],
+      times = [0, 4, 5, 8, 120];
+    expect(smooth(data, times, 0)).toBe(data);
+    expect(smooth(data, times, 10)).toEqual([10, 15, NaN, 20, 40]);
+    expect(smooth(data, times, 5)).toEqual([10, 15, NaN, 25, 40]);
   });
-
-  afterEach(() => {
-    cleanup();
-    vi.useRealTimers();
+  it("scales to the visible window, with a way to include extremes", () => {
+    const labels = Array.from({ length: 100 }, (_, i) => i);
+    const data = labels.map((i) => (i === 0 ? 810 : i < 50 ? 300 : 360));
+    expect(chartBounds(data, labels, null, true).clipped).toBe(true);
+    expect(chartBounds(data, labels, null, true, true).max).toBeGreaterThan(810);
+    expect(chartBounds(data, labels, [10, 20], true)).toEqual({ min: 295, max: 305, clipped: false });
+    expect(chartBounds([NaN], [0])).toEqual({ min: 0, max: 1, clipped: false });
   });
-
-  describe("rendering", () => {
-    it("should render nothing for swimming sport", () => {
-      const { container } = renderWithTheme(<LapChart laps={createMockLaps(5)} sport="swimming" />);
-      expect(container.firstChild).toBeNull();
-    });
-
-    it("should render nothing for swimming laps with zero distance", () => {
-      const laps = [
-        createMockLap({ total_distance: 500 }, 0),
-        createMockLap({ total_distance: 100 }, 1),
-        createMockLap({ total_distance: 0 }, 2),
-        createMockLap({ total_distance: 0 }, 3),
-      ];
-      const { container } = renderWithTheme(<LapChart laps={laps} sport="swimming" />);
-      expect(container.firstChild).toBeNull();
-    });
-
-    it("should render nothing for single lap", () => {
-      const { container } = renderWithTheme(<LapChart laps={createMockLaps(1)} sport="running" />);
-      expect(container.firstChild).toBeNull();
-    });
-
-    it("should render nothing for empty laps", () => {
-      const { container } = renderWithTheme(<LapChart laps={[]} sport="running" />);
-      expect(container.firstChild).toBeNull();
-    });
-
-    it("should render nothing when lap data has null values", () => {
-      const laps = [createMockLap({ total_timer_time: null as unknown as number }, 0), createMockLap({}, 1)];
-      const { container } = renderWithTheme(<LapChart laps={laps} sport="running" />);
-      expect(container.firstChild).toBeNull();
-    });
-
-    it("should render chart for valid running data", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(5)} sport="running" />);
-      expect(screen.getByTestId("konva-stage")).toBeInTheDocument();
-    });
-
-    it("should render chart for valid cycling data", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(5)} sport="cycling" />);
-      expect(screen.getByTestId("konva-stage")).toBeInTheDocument();
-    });
-
-    it("should have correct aria-label for running", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(5)} sport="running" />);
-      expect(screen.getByRole("img")).toHaveAttribute("aria-label", "Lap pace chart showing 5 laps");
-    });
-
-    it("should have correct aria-label for cycling", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(5)} sport="cycling" />);
-      expect(screen.getByRole("img")).toHaveAttribute("aria-label", "Lap speed chart showing 5 laps");
-    });
+  it("keeps disjoint zone intervals and includes values on upper boundaries", () => {
+    const zones = [130, 155].map((max, i) => ({ zone: i + 1, time: 60, percentage: 50, max }));
+    const [easy, hard] = zoneRows("Heart rate", zones, tracepoints);
+    expect(easy.intervals.map((i) => [i.start, i.end])).toEqual([
+      [0, 420],
+      [600, 720],
+    ]);
+    expect(hard.range).toBe("131–155");
+    expect(hard.intervals).toHaveLength(1);
+    expect(zoneRows("Power", zones, tracepoints)[0].intervals).toEqual([]);
   });
-
-  describe("x-axis label thinning", () => {
-    it("should show all labels for 10 or fewer laps", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(10)} sport="running" />);
-      const labels = screen.getAllByTestId("konva-text");
-      const xAxisLabels = labels.filter((l) => {
-        const text = l.getAttribute("data-text");
-        return text && /^\d+$/.test(text);
-      });
-      expect(xAxisLabels.length).toBe(10);
-    });
-
-    it("should show fewer labels for 15 laps (every 2nd + first + last)", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(15)} sport="running" />);
-      const labels = screen.getAllByTestId("konva-text");
-      const xAxisLabels = labels.filter((l) => {
-        const text = l.getAttribute("data-text");
-        return text && /^\d+$/.test(text);
-      });
-      // First (1), every 2nd (2,4,6,8,10,12,14), last (15) = 1 + 7 + 1 = 9
-      // But 14 overlaps with interval, so: 1, 2, 4, 6, 8, 10, 12, 14, 15 = 9
-      expect(xAxisLabels.length).toBeLessThan(15);
-    });
-
-    it("should show even fewer labels for 25 laps (every 5th + first + last)", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(25)} sport="running" />);
-      const labels = screen.getAllByTestId("konva-text");
-      const xAxisLabels = labels.filter((l) => {
-        const text = l.getAttribute("data-text");
-        return text && /^\d+$/.test(text);
-      });
-      // First (1), every 5th (5,10,15,20,25), last (25) - 25 overlaps = 1 + 5 = 6
-      expect(xAxisLabels.length).toBeLessThanOrEqual(7);
-    });
-
-    it("should show minimal labels for 40 laps (every 10th + first + last)", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(40)} sport="running" />);
-      const labels = screen.getAllByTestId("konva-text");
-      const xAxisLabels = labels.filter((l) => {
-        const text = l.getAttribute("data-text");
-        return text && /^\d+$/.test(text);
-      });
-      // First (1), every 10th (10,20,30,40), last (40) - 40 overlaps = 1 + 4 = 5
-      expect(xAxisLabels.length).toBeLessThanOrEqual(6);
-    });
-  });
-
-  describe("pace formatting", () => {
-    it("should display pace in mm:ss format for running", () => {
-      const laps = [
-        createMockLap({ total_timer_time: 330, total_distance: 1000 }, 0),
-        createMockLap({ total_timer_time: 300, total_distance: 1000 }, 1),
-      ];
-      renderWithTheme(<LapChart laps={laps} sport="running" />);
-      const rects = screen.getAllByTestId("konva-rect");
-      // Pace = time / (distance/1000) = 330 / 1 = 330 sec = 5:30
-      expect(rects.some((r) => r.getAttribute("data-name") === "5:30")).toBe(true);
-    });
-
-    it("should display speed in km/h for cycling", () => {
-      const laps = [
-        createMockLap({ total_timer_time: 100, total_distance: 1000 }, 0),
-        createMockLap({ total_timer_time: 100, total_distance: 1000 }, 1),
-      ];
-      renderWithTheme(<LapChart laps={laps} sport="cycling" />);
-      const rects = screen.getAllByTestId("konva-rect");
-      // Speed = (distance / time) * 3.6 = (1000 / 100) * 3.6 = 36 km/h
-      expect(rects.some((r) => r.getAttribute("data-name") === "36.0")).toBe(true);
-    });
-  });
-
-  describe("grid lines", () => {
-    it("should render grid lines", () => {
-      renderWithTheme(<LapChart laps={createMockLaps(5)} sport="running" />);
-      const lines = screen.getAllByTestId("konva-line");
-      expect(lines.length).toBeGreaterThan(0);
-    });
+  it("applies reversed pace thresholds and includes slower samples in zone one", () => {
+    const zones = [390, 360, 300].map((max, i) => ({ zone: i + 1, time: 60, percentage: 33, max }));
+    const rows = zoneRows("Pace", zones, tracepoints);
+    expect(rows.map((r) => r.range)).toEqual(["> 6:00", "5:00–6:00", "≤ 5:00"]);
+    expect(rows.map((r) => r.intervals.length)).toEqual([1, 1, 2]);
   });
 });

@@ -23,12 +23,12 @@ const createWrapper = () => {
 
 const createMockZonesData = () => ({
   heartRate: [
-    { zone: 1, time: 300, percentage: 33.3 },
-    { zone: 2, time: 600, percentage: 66.7 },
+    { zone: 1, max: 140, time: 300, percentage: 33.3 },
+    { zone: 2, max: 160, time: 600, percentage: 66.7 },
   ],
   power: [
-    { zone: 1, time: 400, percentage: 40 },
-    { zone: 2, time: 600, percentage: 60 },
+    { zone: 1, max: 140, time: 400, percentage: 40 },
+    { zone: 2, max: 160, time: 600, percentage: 60 },
   ],
 });
 

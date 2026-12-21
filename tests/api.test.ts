@@ -270,11 +270,24 @@ describe("API", () => {
 
       expect(result.heartRate).toBeDefined();
       expect(result.heartRate).toHaveLength(2);
-      expect(result.heartRate?.[0]).toEqual({ zone: 1, time: 300, percentage: (300 / 900) * 100 });
-      expect(result.heartRate?.[1]).toEqual({ zone: 2, time: 600, percentage: (600 / 900) * 100 });
+      expect(result.heartRate?.[0]).toEqual({ zone: 1, max: 140, time: 300, percentage: (300 / 900) * 100 });
+      expect(result.heartRate?.[1]).toEqual({ zone: 2, max: 160, time: 600, percentage: (600 / 900) * 100 });
       expect(result.power).toBeDefined();
       expect(result.power).toHaveLength(1);
-      expect(result.power?.[0]).toEqual({ zone: 1, time: 400, percentage: 100 });
+      expect(result.power?.[0]).toEqual({ zone: 1, max: 200, time: 400, percentage: 100 });
+    });
+
+    it("includes unused thresholds for recorded metrics only", async () => {
+      const data = createMockActivityZonesResponse();
+      const zone = { id: crypto.randomUUID(), user_id: "user-1", index: 3, max_value: 175 };
+      data.configured = [
+        { ...zone, type: "heart_rate" },
+        { ...zone, type: "pace" },
+      ];
+      mockedAxios.get.mockResolvedValue({ data });
+      const result = await api.fetchActivityZones("activity-123");
+      expect(result.heartRate?.[2]).toEqual({ zone: 3, max: 175, time: 0, percentage: 0 });
+      expect(result.pace).toBeUndefined();
     });
 
     it("should handle empty zones", async () => {
@@ -314,7 +327,7 @@ describe("API", () => {
       const result = await api.fetchActivityZones("activity-123");
 
       expect(result).toEqual({
-        heartRate: [{ zone: 1, time: 1000, percentage: 100 }],
+        heartRate: [{ zone: 1, max: 140, time: 1000, percentage: 100 }],
       });
       expect(result.power).toBeUndefined();
       expect(result.pace).toBeUndefined();
@@ -356,8 +369,8 @@ describe("API", () => {
       const result = await api.fetchActivityZones("activity-123");
 
       expect(result.heartRate).toEqual([
-        { zone: 1, time: 0, percentage: 0 },
-        { zone: 2, time: 0, percentage: 0 },
+        { zone: 1, max: 140, time: 0, percentage: 0 },
+        { zone: 2, max: 160, time: 0, percentage: 0 },
       ]);
     });
 
@@ -398,8 +411,8 @@ describe("API", () => {
 
       expect(result.pace).toBeDefined();
       expect(result.pace).toHaveLength(2);
-      expect(result.pace?.[0]).toEqual({ zone: 1, time: 600, percentage: 60 });
-      expect(result.pace?.[1]).toEqual({ zone: 2, time: 400, percentage: 40 });
+      expect(result.pace?.[0]).toEqual({ zone: 1, max: 5.5, time: 600, percentage: 60 });
+      expect(result.pace?.[1]).toEqual({ zone: 2, max: 4.5, time: 400, percentage: 40 });
     });
   });
 

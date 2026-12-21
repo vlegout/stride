@@ -60,10 +60,10 @@ const MapMapbox = ({
         },
       });
 
-      if (highlight && highlight.length >= 2) {
+      if (highlight && highlight.length > 0) {
         map.current.addSource("effort", {
           type: "geojson",
-          data: { type: "LineString", coordinates: highlight.map(([lat, lon]) => [lon, lat]) },
+          data: { type: "MultiLineString", coordinates: highlight.map((path) => path.map(([lat, lon]) => [lon, lat])) },
         });
         map.current.addLayer({
           id: "effort",

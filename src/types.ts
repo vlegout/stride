@@ -435,7 +435,15 @@ export const ActivityZoneRaw = type({
 });
 export type ActivityZoneRaw = typeof ActivityZoneRaw.infer;
 
+export interface ZoneSummary {
+  zone: number;
+  time: number;
+  percentage: number;
+  max: number;
+}
+
 export const ActivityZonesRawResponse = type({
+  configured: Zone.array().optional(),
   pace: ActivityZoneRaw.array().optional(),
   power: ActivityZoneRaw.array().optional(),
   heart_rate: ActivityZoneRaw.array().optional(),

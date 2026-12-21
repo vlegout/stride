@@ -49,8 +49,8 @@ const MapOLComponent = ({
       }),
     );
     vectorSource.addFeature(routeFeature);
-    if (highlight && highlight.length >= 2) {
-      const segment = new Feature(new LineString(highlight.map(latLngToCoord)));
+    for (const path of highlight ?? []) {
+      const segment = new Feature(new LineString(path.map(latLngToCoord)));
       segment.setStyle(new Style({ stroke: new Stroke({ color: "#f45715", width: 6 }) }));
       vectorSource.addFeature(segment);
     }

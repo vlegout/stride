@@ -1,435 +1,191 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Stage, Layer, Rect, Text, Line } from "react-konva";
-import Box from "@mui/material/Box";
-import { useTheme } from "@mui/material/styles";
-import useMediaQuery from "@mui/material/useMediaQuery";
-import type { KonvaEventObject } from "konva/lib/Node";
+import { Box, Button, ButtonBase, Paper, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { useMemo, useState } from "react";
+import type { Activity, Lap, Sport } from "../types";
+import { clock } from "../utils";
+import { splits, type Selection } from "./activityAnalysis";
+import { panel, row } from "./fitness";
 
-import type { Lap, Sport } from "../types";
-import { colors, hexToRgb } from "../colors";
-
-const CYCLING_VALUE_PADDING = 2;
-const RUNNING_VALUE_PADDING = 10;
-
-const PACE_MODULO_THRESHOLDS = { high: 240, medium: 120 };
-const SPEED_MODULO_THRESHOLDS = { high: 20, medium: 10 };
-
-const PACE_MODULO_VALUES = { high: 60, medium: 30, low: 15 };
-const SPEED_MODULO_VALUES = { high: 10, medium: 5, low: 2 };
-
-const ANIMATION_DURATION = 600;
-const X_AXIS_HEIGHT = 20;
-
-const X_AXIS_LABEL_THRESHOLDS = {
-  showAll: 10,
-  showEverySecond: 20,
-  showEveryFifth: 30,
-};
-
-const X_AXIS_LABEL_INTERVALS = {
-  all: 1,
-  everySecond: 2,
-  everyFifth: 5,
-  everyTenth: 10,
-};
-
-interface LapData {
-  index: number;
-  total_distance: number;
-  total_timer_time: number;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  name: string;
-  color: string;
+interface Props {
+  laps: Lap[];
+  sport: Sport;
+  activity?: Activity;
+  selected?: string;
+  onSelect?: (selection: Selection | null) => void;
 }
 
-interface TooltipProps {
-  text: string;
-  visible: boolean;
-  x: number;
-  y: number;
-}
-
-const formatPace = (seconds: number): string => {
-  const totalSeconds = Math.round(seconds);
-  const minutes = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
-  return `${minutes}:${secs.toString().padStart(2, "0")}`;
+const desktop = { display: { xs: "none", md: "block" } };
+const columns = {
+  display: "grid",
+  alignItems: "center",
+  width: "100%",
+  textAlign: "right",
+  gap: { xs: 0.75, sm: 1.5 },
+  gridTemplateColumns: { xs: "1fr 1fr 1fr 1fr", md: "88px 78px 72px 64px minmax(75px,1fr) 70px 58px 65px" },
+  px: { xs: 0.5, sm: 1 },
+  fontVariantNumeric: "tabular-nums",
 };
 
-const getSpeedKmh = (lap: Lap): number => {
-  const timeInSeconds = lap.total_timer_time;
-  const speedMps = lap.total_distance / timeInSeconds;
-  return speedMps * 3.6;
-};
-
-const getPaceSecondsPerKm = (lap: Lap): number => {
-  const timeInSeconds = lap.total_timer_time;
-  const distanceInKm = lap.total_distance / 1000;
-  return timeInSeconds / distanceInKm;
-};
-
-const LapChart = ({ laps, sport }: { laps: Lap[]; sport: Sport }) => {
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
-  const isSmall = useMediaQuery(theme.breakpoints.down("sm"));
-
-  const [tooltipProps, setTooltipProps] = useState<TooltipProps>({
-    text: "",
-    visible: false,
-    x: 0,
-    y: 0,
+export default function LapChart({ laps, sport, activity, selected, onSelect }: Props) {
+  const { recorded, auto } = useMemo(() => splits(laps, activity), [laps, activity]);
+  const [mode, setMode] = useState(recorded.length > 1 || !auto.length ? "recorded" : "auto");
+  const [showAll, setShowAll] = useState(false);
+  const automatic = mode === "auto";
+  const items = automatic ? auto : recorded;
+  if (!items.length) return null;
+  const ride = sport === "cycling",
+    swim = sport === "swimming";
+  const unit = ride ? "km/h" : swim ? "/100 m" : "/km";
+  const metric = (speed: number) => (ride ? speed : (swim ? 360 : 3600) / speed);
+  const display = (v: number) => (ride ? v.toFixed(1) : clock(v));
+  const rows = items.map((s) => {
+    const distance = s.interval.end_distance - s.interval.start_distance;
+    const value = distance > 0 && s.seconds > 0 ? metric((3.6 * distance) / s.seconds) : null;
+    return { ...s, distance, value };
   });
-
-  const [animationProgress, setAnimationProgress] = useState(0);
-
-  const hasValidData =
-    laps.length > 1 &&
-    sport !== "swimming" &&
-    laps.every((lap) => lap.total_timer_time != null && lap.total_distance != null);
-
-  const isCycling = sport === "cycling";
-
-  const containerWidth = isSmall ? 300 : isMobile ? 400 : 500;
-  const width = containerWidth;
-  const height = isSmall ? 150 : isMobile ? 180 : 200;
-  const space = isSmall ? 1 : 2;
-  const leftMargin = isSmall ? 35 : 40;
-  const rightMargin = isSmall ? 30 : 35;
-
-  const values = useMemo(
-    () => (!hasValidData ? [] : isCycling ? laps.map(getSpeedKmh) : laps.map(getPaceSecondsPerKm)),
-    [hasValidData, laps, isCycling],
-  );
-
-  const { minValue, maxValue, valueRange } = useMemo(() => {
-    if (values.length === 0) {
-      return { minValue: 0, maxValue: 0, valueRange: 1 };
-    }
-    const padding = isCycling ? CYCLING_VALUE_PADDING : RUNNING_VALUE_PADDING;
-    const min = Math.min(...values) - padding;
-    const max = Math.max(...values) + padding;
-    return { minValue: min, maxValue: max, valueRange: max - min };
-  }, [values, isCycling]);
-
-  const getColor = useCallback(
-    (value: number): string => {
-      const normalizedValue = isCycling ? (value - minValue) / valueRange : (maxValue - value) / valueRange;
-      const intensity = Math.max(0, Math.min(1, normalizedValue));
-
-      const slowRgb = hexToRgb(colors.chart.lap.slow);
-      const fastRgb = hexToRgb(colors.chart.lap.fast);
-
-      const r = Math.round(slowRgb.r + (fastRgb.r - slowRgb.r) * intensity);
-      const g = Math.round(slowRgb.g + (fastRgb.g - slowRgb.g) * intensity);
-      const b = Math.round(slowRgb.b + (fastRgb.b - slowRgb.b) * intensity);
-
-      return `rgb(${r}, ${g}, ${b})`;
-    },
-    [isCycling, minValue, maxValue, valueRange],
-  );
-
-  const totalDistance = useMemo(
-    () => (!hasValidData ? 0 : laps.reduce((sum, lap) => sum + lap.total_distance, 0)),
-    [hasValidData, laps],
-  );
-
-  const dataLaps = useMemo(() => {
-    if (!hasValidData) return [];
-    const result: LapData[] = [];
-    let currentX = leftMargin;
-
-    laps.forEach((lap, index) => {
-      const lapWidth = (lap.total_distance * (width - leftMargin - rightMargin - space * laps.length)) / totalDistance;
-      const currentValue = isCycling ? getSpeedKmh(lap) : getPaceSecondsPerKm(lap);
-      const lapHeight = isCycling
-        ? (-height * (currentValue - minValue)) / valueRange
-        : (-height * (maxValue - currentValue)) / valueRange;
-
-      const displayName = isCycling ? `${currentValue.toFixed(1)}` : formatPace(currentValue);
-
-      result.push({
-        index: index,
-        total_distance: lap.total_distance,
-        total_timer_time: lap.total_timer_time,
-        x: currentX,
-        y: height + 10,
-        width: lapWidth,
-        height: lapHeight,
-        name: displayName,
-        color: getColor(currentValue),
-      });
-
-      currentX += lapWidth + space;
-    });
-
-    return result;
-  }, [
-    hasValidData,
-    laps,
-    leftMargin,
-    rightMargin,
-    width,
-    height,
-    space,
-    totalDistance,
-    isCycling,
-    minValue,
-    maxValue,
-    valueRange,
-    getColor,
-  ]);
-
-  const modulo = useMemo(() => {
-    if (isCycling) {
-      if (valueRange > SPEED_MODULO_THRESHOLDS.high) {
-        return SPEED_MODULO_VALUES.high;
-      } else if (valueRange > SPEED_MODULO_THRESHOLDS.medium) {
-        return SPEED_MODULO_VALUES.medium;
-      }
-      return SPEED_MODULO_VALUES.low;
-    } else {
-      if (valueRange > PACE_MODULO_THRESHOLDS.high) {
-        return PACE_MODULO_VALUES.high;
-      } else if (valueRange > PACE_MODULO_THRESHOLDS.medium) {
-        return PACE_MODULO_VALUES.medium;
-      }
-      return PACE_MODULO_VALUES.low;
-    }
-  }, [isCycling, valueRange]);
-
-  const yAxisLabels = useMemo(() => {
-    const labels: number[] = [];
-    if (isCycling) {
-      const startValue = Math.ceil(minValue / modulo) * modulo;
-      for (let value = startValue; value <= maxValue; value += modulo) {
-        labels.push(value);
-      }
-    } else {
-      let currentValue = minValue;
-      while (currentValue <= maxValue) {
-        currentValue += 1;
-        if (Math.round(currentValue) % modulo === 0) {
-          labels.push(currentValue);
-        }
-      }
-    }
-    return labels;
-  }, [isCycling, minValue, maxValue, modulo]);
-
-  const handleMouseMove = useCallback((e: KonvaEventObject<MouseEvent>): void => {
-    const stage = e.target.getStage();
-    if (!stage) return;
-    const mousePos = stage.getPointerPosition();
-    if (!mousePos) return;
-    setTooltipProps({
-      text: e.target.name?.() ?? "",
-      visible: true,
-      x: mousePos.x + 5,
-      y: mousePos.y + 5,
-    });
-  }, []);
-
-  const handleTouchStart = useCallback((e: KonvaEventObject<TouchEvent>): void => {
-    const stage = e.target.getStage();
-    if (!stage) return;
-    const touchPos = stage.getPointerPosition();
-    if (!touchPos) return;
-    setTooltipProps({
-      text: e.target.name?.() ?? "",
-      visible: true,
-      x: touchPos.x + 5,
-      y: touchPos.y + 5,
-    });
-  }, []);
-
-  const handleMouseOut = useCallback((): void => {
-    setTooltipProps((prev) => ({ ...prev, visible: false }));
-  }, []);
-
-  useEffect(() => {
-    if (!hasValidData) return;
-
-    let startTime: number | null = null;
-    let animationId: number | undefined;
-
-    const animate = (currentTime: number) => {
-      if (startTime === null) {
-        startTime = currentTime;
-        setAnimationProgress(0);
-      }
-
-      const elapsed = currentTime - startTime;
-      const progress = Math.min(elapsed / ANIMATION_DURATION, 1);
-      const eased = 1 - (1 - progress) ** 3;
-      setAnimationProgress(eased);
-
-      if (progress < 1) {
-        animationId = requestAnimationFrame(animate);
-      }
-    };
-
-    animationId = requestAnimationFrame(animate);
-
-    return () => {
-      if (animationId !== undefined) {
-        cancelAnimationFrame(animationId);
-      }
-    };
-  }, [hasValidData]);
-
-  if (!hasValidData) {
-    return null;
-  }
-
-  const responsiveFontSize = isSmall ? 12 : 14;
-  const xAxisFontSize = isSmall ? 10 : 12;
-  const tooltipFontSize = isSmall ? 14 : 16;
-
-  const textColor = theme.palette.mode === "dark" ? "#aaa" : "#666";
-  const tooltipTextColor = theme.palette.mode === "dark" ? "#fff" : "#000";
-  const strokeColor = theme.palette.mode === "dark" ? "#333" : "#fff";
-  const tooltipBgColor = theme.palette.mode === "dark" ? "rgba(50,50,50,0.9)" : "rgba(255,255,255,0.9)";
-  const gridLineColor = theme.palette.mode === "dark" ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.08)";
-
-  const stageHeight = height + 30 + X_AXIS_HEIGHT;
-  const baselineY = height + 10;
-
+  const total = rows.reduce((a, r) => a + r.distance, 0);
+  const time = rows.reduce((a, r) => a + r.seconds, 0);
+  const speed = activity?.avg_speed || (time ? (3.6 * total) / time : 0);
+  const avg = speed ? metric(speed) : 0;
+  const comparable = rows.flatMap((r) => (r.partial || r.value == null ? [] : [r.value]));
+  const min = Math.min(...comparable),
+    max = Math.max(...comparable);
+  const spread = Math.max(ride ? 2 : 10, ...comparable.map((v) => Math.abs(v - avg)));
   return (
-    <Box
-      sx={{
-        width: "100%",
-        maxWidth: width,
-        height: "100%",
-        position: "relative",
-        margin: "auto",
-        overflow: "hidden",
-        touchAction: "pan-y",
-      }}
-      role="img"
-      aria-label={`Lap ${isCycling ? "speed" : "pace"} chart showing ${laps.length} laps`}
-    >
-      <Stage width={width} height={stageHeight}>
-        <Layer>
-          {yAxisLabels.map((value) => {
-            const yPos = isCycling
-              ? height - (height * (value - minValue)) / valueRange
-              : height - (height * (maxValue - value)) / valueRange;
-
-            return (
-              <Line
-                key={`grid-${value}`}
-                points={[leftMargin, yPos + 10, width - rightMargin, yPos + 10]}
-                stroke={gridLineColor}
-                strokeWidth={1}
-              />
-            );
-          })}
-        </Layer>
-        <Layer
-          onMouseMove={handleMouseMove}
-          onMouseOut={handleMouseOut}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleMouseOut}
+    <Paper variant="outlined" component="section" aria-label="Splits" sx={{ ...panel, mb: 2 }}>
+      <Box sx={row}>
+        <Typography variant="h6" component="h2">
+          Splits
+        </Typography>
+        {!!auto.length && !!recorded.length && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={mode}
+            aria-label="Split type"
+            onChange={(_, v) => {
+              if (v) {
+                setMode(v);
+                setShowAll(false);
+                onSelect?.(null);
+              }
+            }}
+          >
+            <ToggleButton value="recorded">Laps</ToggleButton>
+            <ToggleButton value="auto">1 km</ToggleButton>
+          </ToggleButtonGroup>
+        )}
+      </Box>
+      <Box sx={{ ...row, mt: 0.5, mb: 1.5, color: "text.secondary", fontSize: 13 }}>
+        <span>
+          {automatic ? "Estimated from distance and elapsed time, including pauses." : "Recorded laps · Active time"}
+        </span>
+        {!!avg && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+            <Box sx={{ borderLeft: "2px dashed #516580", height: 14 }} />
+            Average {display(avg)} {unit}
+          </Box>
+        )}
+      </Box>
+      <Box sx={{ ...columns, color: "text.secondary", fontSize: 12, pb: 1 }}>
+        <Box sx={{ textAlign: "left" }}>{automatic ? "Km" : "Lap"}</Box>
+        <Box sx={desktop}>Distance</Box>
+        <Box sx={desktop}>Time</Box>
+        <span>{ride ? "Speed" : "Pace"}</span>
+        <Box sx={desktop} />
+        <span>vs avg</span>
+        <span>HR</span>
+        <Box sx={desktop}>Elev. Δ</Box>
+      </Box>
+      {(showAll ? rows : rows.slice(0, 12)).map(({ interval, seconds, distance, hr, elevation, value, partial }, i) => {
+        const label = `${automatic ? "Kilometre" : "Lap"} ${i + 1}`;
+        const active = selected === label;
+        const rank =
+          value == null || partial || min >= max
+            ? ""
+            : value === (ride ? max : min)
+              ? "Fastest"
+              : value === (ride ? min : max)
+                ? "Slowest"
+                : "";
+        const color = rank === "Fastest" ? "#098264" : rank === "Slowest" ? "#986231" : "#3478bb";
+        const difference =
+          value == null ? 0 : ride ? Math.round((value - avg) * 10) / 10 : Math.round(value) - Math.round(avg);
+        const width =
+          value == null ? 0 : Math.min(100, Math.max(4, 50 + (42 * (ride ? 1 : -1) * (value - avg)) / spread));
+        const length =
+          swim || distance < 10 ? `${Math.round(distance)} m` : `${Number((distance / 1000).toFixed(2))} km`;
+        const bar = (
+          <Box sx={{ position: "relative", height: 9, bgcolor: "#eef2f6", borderRadius: 1 }}>
+            <Box sx={{ height: "100%", width: `${width}%`, bgcolor: color, borderRadius: 1 }} />
+            <Box sx={{ position: "absolute", left: "50%", top: -5, height: 19, borderLeft: "2px dashed #516580" }} />
+          </Box>
+        );
+        return (
+          <ButtonBase
+            key={label}
+            aria-pressed={active}
+            disabled={!onSelect || interval.end <= interval.start}
+            onClick={() => onSelect?.(active ? null : { label, intervals: [interval] })}
+            sx={{
+              ...columns,
+              py: 1,
+              borderTop: "1px solid #eef0f3",
+              fontSize: 14,
+              bgcolor: active ? "#fff1e9" : "transparent",
+              "&:hover": { bgcolor: "#f5f8fb" },
+              "&:focus-visible": { outline: "2px solid #c34a18" },
+            }}
+          >
+            <Box sx={{ textAlign: "left" }}>
+              {i + 1}{" "}
+              <Box
+                component="span"
+                sx={{ display: { xs: "none", md: "inline" }, ml: 0.5, fontSize: 12, fontWeight: 700, color }}
+              >
+                {partial ? "Partial" : rank}
+              </Box>
+            </Box>
+            <Box sx={desktop}>{length}</Box>
+            <Box sx={desktop}>{clock(seconds)}</Box>
+            <strong>{value == null ? "—" : display(value)}</strong>
+            <Box sx={{ ...desktop, position: "relative", mx: 1 }}>{bar}</Box>
+            <span>
+              {value == null
+                ? "—"
+                : `${difference > 0 ? "+" : difference < 0 ? "−" : ""}${display(Math.abs(difference))}`}
+            </span>
+            <span>{hr ?? "—"}</span>
+            <Box sx={desktop}>{elevation == null ? "—" : `${elevation > 0 ? "+" : ""}${elevation} m`}</Box>
+            <Box
+              sx={{
+                gridColumn: "1/-1",
+                textAlign: "left",
+                display: { xs: "block", md: "none" },
+                fontSize: 12,
+                color: "text.secondary",
+              }}
+            >
+              {length} · {clock(seconds)}
+              {elevation != null && ` · ${elevation > 0 ? "+" : ""}${elevation} m`}{" "}
+              <Box component="span" sx={{ color, fontWeight: 700 }}>
+                {partial ? "Partial" : rank}
+              </Box>
+            </Box>
+            <Box sx={{ display: { md: "none" }, gridColumn: "1/-1", my: 0.5 }}>{bar}</Box>
+          </ButtonBase>
+        );
+      })}
+      {rows.length > 12 && (
+        <Button
+          fullWidth
+          size="small"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((v) => !v)}
+          sx={{ mt: 1, color: "#2869ac" }}
         >
-          {dataLaps.map((lap) => {
-            const animatedHeight = lap.height * animationProgress;
-
-            return (
-              <Rect
-                key={lap.name}
-                x={lap.x}
-                y={baselineY}
-                width={lap.width}
-                height={animatedHeight}
-                name={lap.name}
-                fill={lap.color}
-                stroke={strokeColor}
-                strokeWidth={1}
-                {...(isMobile && {
-                  shadowBlur: 2,
-                  shadowColor: "rgba(0,0,0,0.3)",
-                  shadowOffsetY: 1,
-                })}
-              />
-            );
-          })}
-        </Layer>
-        <Layer>
-          <Text
-            {...tooltipProps}
-            fontSize={tooltipFontSize}
-            padding={isMobile ? 8 : 5}
-            fill={tooltipTextColor}
-            fontStyle="bold"
-            {...(isMobile && {
-              align: "center",
-              backgroundColor: tooltipBgColor,
-              cornerRadius: 4,
-            })}
-          />
-        </Layer>
-        <Layer>
-          {yAxisLabels.map((value) => {
-            const labelText = isCycling ? `${value.toFixed(0)}` : formatPace(value);
-
-            return (
-              <Text
-                key={value}
-                x={0}
-                y={
-                  isCycling
-                    ? height - (height * (value - minValue)) / valueRange
-                    : height - (height * (maxValue - value)) / valueRange
-                }
-                text={labelText}
-                fontSize={responsiveFontSize}
-                fill={textColor}
-              />
-            );
-          })}
-        </Layer>
-        <Layer>
-          {dataLaps.map((lap, index) => {
-            const lapCount = dataLaps.length;
-            const labelInterval =
-              lapCount <= X_AXIS_LABEL_THRESHOLDS.showAll
-                ? X_AXIS_LABEL_INTERVALS.all
-                : lapCount <= X_AXIS_LABEL_THRESHOLDS.showEverySecond
-                  ? X_AXIS_LABEL_INTERVALS.everySecond
-                  : lapCount <= X_AXIS_LABEL_THRESHOLDS.showEveryFifth
-                    ? X_AXIS_LABEL_INTERVALS.everyFifth
-                    : X_AXIS_LABEL_INTERVALS.everyTenth;
-
-            const isFirstLap = index === 0;
-            const isLastLap = index === lapCount - 1;
-            const isIntervalLap = (index + 1) % labelInterval === 0;
-            const shouldShowLabel = isFirstLap || isLastLap || isIntervalLap;
-
-            if (!shouldShowLabel) return null;
-
-            const labelX = lap.x + lap.width / 2;
-            const labelY = baselineY + 5;
-
-            return (
-              <Text
-                key={`x-label-${lap.index}`}
-                x={labelX}
-                y={labelY}
-                text={`${lap.index + 1}`}
-                fontSize={xAxisFontSize}
-                fill={textColor}
-                align="center"
-                offsetX={xAxisFontSize / 4}
-              />
-            );
-          })}
-        </Layer>
-      </Stage>
-    </Box>
+          {showAll ? "Show fewer splits" : `Show all ${rows.length} splits`}
+        </Button>
+      )}
+    </Paper>
   );
-};
-
-export default LapChart;
+}

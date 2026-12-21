@@ -33,7 +33,7 @@ const meta = {
     docs: {
       description: {
         component:
-          "A responsive bar chart component that displays lap pace data for running activities. Shows lap times as bars with interactive tooltips and responsive design for mobile devices.",
+          "A responsive bar chart component that displays lap pace data for running activities. Shows lap times as bars with average comparisons and responsive design for mobile devices.",
       },
     },
   },
@@ -53,7 +53,7 @@ const meta = {
     (Story) => (
       <ThemeProvider theme={theme}>
         <CssBaseline />
-        <div style={{ padding: "20px", maxWidth: "600px" }}>
+        <div style={{ padding: "20px", width: "min(95vw,1100px)" }}>
           <Story />
         </div>
       </ThemeProvider>
@@ -86,7 +86,7 @@ export const SingleLap: Story = {
   parameters: {
     docs: {
       description: {
-        story: "Chart with a single lap - returns null (no chart rendered).",
+        story: "A single recorded lap.",
       },
     },
   },
@@ -100,7 +100,7 @@ export const ManyLaps: Story = {
   parameters: {
     docs: {
       description: {
-        story: "Chart with 15 laps - shows every 2nd label on x-axis.",
+        story: "Expand the first 12 rows to see all 15 laps.",
       },
     },
   },
@@ -114,7 +114,7 @@ export const TwentyFiveLaps: Story = {
   parameters: {
     docs: {
       description: {
-        story: "Chart with 25 laps - shows every 5th label on x-axis (plus first and last).",
+        story: "Expand the first 12 rows to see all 25 laps.",
       },
     },
   },
@@ -128,7 +128,7 @@ export const FortyLaps: Story = {
   parameters: {
     docs: {
       description: {
-        story: "Chart with 40 laps - shows every 10th label on x-axis (plus first and last).",
+        story: "Expand the first 12 rows to see all 40 laps.",
       },
     },
   },
