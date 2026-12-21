@@ -34,7 +34,7 @@ const MapComponent = ({
     >
       <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
       <Polyline positions={points} pathOptions={{ color: highlight.length ? "#79869a" : "#2869ac", weight: 3 }} />
-      {highlight.length >= 2 && (
+      {highlight.length > 0 && (
         <Polyline positions={highlight} pathOptions={{ color: "#f45715", weight: 6, opacity: 1 }} />
       )}
       {cursor && (

@@ -6,6 +6,8 @@ import type {
   ActivitiesResponse,
   ActivitiesQueryParams,
   ActivityUpdate,
+  ZoneSummary,
+  ActivityZoneRaw,
   ApiToken,
   ApiTokenCreated,
   BestPerformanceResponse,
@@ -137,52 +139,29 @@ export async function fetchActivity(id: string): Promise<Activity> {
   return validateResponse(data, ActivityValidator, "fetchActivity");
 }
 
-export async function fetchActivityZones(id: string): Promise<{
-  heartRate?: { zone: number; time: number; percentage: number }[];
-  power?: { zone: number; time: number; percentage: number }[];
-  pace?: { zone: number; time: number; percentage: number }[];
-}> {
+export async function fetchActivityZones(id: string) {
   const data = await apiCall(`/activities/${id}/zones/`);
   const response = validateResponse(data, ActivityZonesRawResponseValidator, "fetchActivityZones");
-
-  // Transform API response to match frontend expectations
-  const transformed: {
-    heartRate?: { zone: number; time: number; percentage: number }[];
-    power?: { zone: number; time: number; percentage: number }[];
-    pace?: { zone: number; time: number; percentage: number }[];
-  } = {};
-
-  // Calculate total time for percentage calculation
-  const calculateTotalTime = (zones: { time_in_zone: number }[]) => zones.reduce((sum, z) => sum + z.time_in_zone, 0);
-
-  if (response.heart_rate && response.heart_rate.length > 0) {
-    const totalTime = calculateTotalTime(response.heart_rate);
-    transformed.heartRate = response.heart_rate.map((z) => ({
-      zone: z.zone.index,
-      time: z.time_in_zone,
-      percentage: totalTime > 0 ? (z.time_in_zone / totalTime) * 100 : 0,
-    }));
+  const result: Partial<Record<"heartRate" | "power" | "pace", ZoneSummary[]>> = {};
+  function summarize(rows: ActivityZoneRaw[]) {
+    const total = rows.reduce((sum, r) => sum + r.time_in_zone, 0);
+    const limits = new Map(
+      response.configured?.filter((z) => z.type === rows[0].zone.type).map((z) => [z.index, z.max_value]),
+    );
+    const times = new Map<number, number>();
+    for (const { zone, time_in_zone } of rows) {
+      limits.set(zone.index, zone.max_value);
+      times.set(zone.index, time_in_zone);
+    }
+    return Array.from(limits, ([zone, max]) => {
+      const time = times.get(zone) ?? 0;
+      return { zone, max, time, percentage: total > 0 ? (time / total) * 100 : 0 };
+    }).sort((a, b) => a.zone - b.zone);
   }
-
-  if (response.power && response.power.length > 0) {
-    const totalTime = calculateTotalTime(response.power);
-    transformed.power = response.power.map((z) => ({
-      zone: z.zone.index,
-      time: z.time_in_zone,
-      percentage: totalTime > 0 ? (z.time_in_zone / totalTime) * 100 : 0,
-    }));
-  }
-
-  if (response.pace && response.pace.length > 0) {
-    const totalTime = calculateTotalTime(response.pace);
-    transformed.pace = response.pace.map((z) => ({
-      zone: z.zone.index,
-      time: z.time_in_zone,
-      percentage: totalTime > 0 ? (z.time_in_zone / totalTime) * 100 : 0,
-    }));
-  }
-
-  return transformed;
+  if (response.heart_rate?.length) result.heartRate = summarize(response.heart_rate);
+  if (response.power?.length) result.power = summarize(response.power);
+  if (response.pace?.length) result.pace = summarize(response.pace);
+  return result;
 }
 
 export async function fetchProfile(timezone?: string): Promise<Profile> {

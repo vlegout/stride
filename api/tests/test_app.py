@@ -27,6 +27,7 @@ from api.model import (
     Profile,
     Tracepoint,
     User,
+    Zone,
 )
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
@@ -452,6 +453,7 @@ class TestAppEnumsAndModels(unittest.TestCase):
         from api.routers.activities import ActivityZonesResponse
 
         response = ActivityZonesResponse(pace=[], power=[], heart_rate=[])
+        self.assertNotIn("configured", response.model_dump(mode="json"))
         self.assertEqual(response.pace, [])
         self.assertEqual(response.power, [])
         self.assertEqual(response.heart_rate, [])
@@ -914,11 +916,15 @@ class TestReadActivityZones(_AuthenticatedTestCase):
 
     def test_returns_zones(self):
         activity = _make_activity()
+        unused = Zone(
+            user_id=activity.user_id, index=4, type="heart_rate", max_value=170
+        )
         self.mock_session.exec.side_effect = [
             MagicMock(first=MagicMock(return_value=activity)),  # activity lookup
             MagicMock(all=MagicMock(return_value=[])),  # pace zones
             MagicMock(all=MagicMock(return_value=[])),  # power zones
             MagicMock(all=MagicMock(return_value=[])),  # heart rate zones
+            MagicMock(all=MagicMock(return_value=[unused])),
         ]
 
         response = self.client.get(
@@ -929,6 +935,7 @@ class TestReadActivityZones(_AuthenticatedTestCase):
         self.assertEqual(data["pace"], [])
         self.assertEqual(data["power"], [])
         self.assertEqual(data["heart_rate"], [])
+        self.assertEqual(data["configured"], [unused.model_dump(mode="json")])
 
     def test_activity_not_found(self):
         self.mock_session.exec.return_value.first.return_value = None

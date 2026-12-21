@@ -20,25 +20,25 @@ ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointEleme
 // Mock zone data for testing
 const mockZoneData = {
   heartRate: [
-    { zone: 1, time: 900, percentage: 22.5 },
-    { zone: 2, time: 1200, percentage: 30.0 },
-    { zone: 3, time: 1080, percentage: 27.0 },
-    { zone: 4, time: 600, percentage: 15.0 },
-    { zone: 5, time: 220, percentage: 5.5 },
+    { zone: 1, max: 115, time: 900, percentage: 22.5 },
+    { zone: 2, max: 134, time: 1200, percentage: 30.0 },
+    { zone: 3, max: 152, time: 1080, percentage: 27.0 },
+    { zone: 4, max: 171, time: 600, percentage: 15.0 },
+    { zone: 5, max: 190, time: 220, percentage: 5.5 },
   ],
   power: [
-    { zone: 1, time: 1200, percentage: 25.0 },
-    { zone: 2, time: 1800, percentage: 37.5 },
-    { zone: 3, time: 900, percentage: 18.8 },
-    { zone: 4, time: 600, percentage: 12.5 },
-    { zone: 5, time: 300, percentage: 6.2 },
+    { zone: 1, max: 138, time: 1200, percentage: 25.0 },
+    { zone: 2, max: 184, time: 1800, percentage: 37.5 },
+    { zone: 3, max: 230, time: 900, percentage: 18.8 },
+    { zone: 4, max: 264, time: 600, percentage: 12.5 },
+    { zone: 5, max: 310, time: 300, percentage: 6.2 },
   ],
   pace: [
-    { zone: 1, time: 1800, percentage: 40.0 },
-    { zone: 2, time: 1200, percentage: 26.7 },
-    { zone: 3, time: 900, percentage: 20.0 },
-    { zone: 4, time: 420, percentage: 9.3 },
-    { zone: 5, time: 180, percentage: 4.0 },
+    { zone: 1, max: 390, time: 1800, percentage: 40.0 },
+    { zone: 2, max: 360, time: 1200, percentage: 26.7 },
+    { zone: 3, max: 330, time: 900, percentage: 20.0 },
+    { zone: 4, max: 300, time: 420, percentage: 9.3 },
+    { zone: 5, max: 270, time: 180, percentage: 4.0 },
   ],
 };
 

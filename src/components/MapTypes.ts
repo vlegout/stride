@@ -7,7 +7,7 @@ const PointsArray = CoordinatePair.array().atLeastLength(2);
 export const MapComponentProps = type({
   bounds: BoundsPair,
   points: PointsArray,
-  highlight: CoordinatePair.array().optional(),
+  highlight: CoordinatePair.array().array().optional(),
   cursor: CoordinatePair.or("null").optional(),
   "height?": "string",
   "width?": "string",

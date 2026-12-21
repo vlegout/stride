@@ -14,7 +14,7 @@ from fastapi import (
     UploadFile,
     status,
 )
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, or_
 from sqlalchemy import select as sa_select
 from sqlalchemy.orm import selectinload
@@ -48,6 +48,7 @@ from api.model import (
     Sport,
     Tracepoint,
     Zone,
+    ZonePublic,
 )
 from api.services.activity import ActivityService
 from api.services.performance import POWER_TARGETS
@@ -337,6 +338,9 @@ def read_activity(
 
 
 class ActivityZonesResponse(BaseModel):
+    configured: list[ZonePublic] = Field(
+        default_factory=list, exclude_if=lambda zones: not zones
+    )
     pace: list[ActivityZonePacePublic]
     power: list[ActivityZonePowerPublic]
     heart_rate: list[ActivityZoneHeartRatePublic]
@@ -382,7 +386,10 @@ def read_activity_zones(
         .order_by(Zone.index)  # type: ignore
     ).all()
 
+    configured = session.exec(select(Zone).where(Zone.user_id == user_id)).all()
+
     return ActivityZonesResponse(
+        configured=[ZonePublic.model_validate(zone) for zone in configured],
         pace=[ActivityZonePacePublic.model_validate(zone) for zone in pace_zones],
         power=[ActivityZonePowerPublic.model_validate(zone) for zone in power_zones],
         heart_rate=[
