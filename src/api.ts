@@ -6,6 +6,8 @@ import type {
   ActivitiesResponse,
   ActivitiesQueryParams,
   ActivityUpdate,
+  ApiToken,
+  ApiTokenCreated,
   BestPerformanceResponse,
   FitnessScoresResponse,
   FitnessZonesResponse,
@@ -23,6 +25,8 @@ import {
   Activity as ActivityValidator,
   ActivitiesResponse as ActivitiesResponseValidator,
   ActivityZonesRawResponse as ActivityZonesRawResponseValidator,
+  ApiToken as ApiTokenValidator,
+  ApiTokenCreated as ApiTokenCreatedValidator,
   BestPerformanceResponse as BestPerformanceResponseValidator,
   FitnessScoresResponse as FitnessScoresResponseValidator,
   FitnessZonesResponse as FitnessZonesResponseValidator,
@@ -303,6 +307,41 @@ export async function updateUser(updates: UserUpdate): Promise<User> {
   });
 
   return validateResponse(response.data, UserValidator, "updateUser");
+}
+
+export const MCP_URL = `${API_URL || window.location.origin}/mcp`;
+
+export async function fetchApiTokens(): Promise<ApiToken[]> {
+  const data = await apiCall("/tokens/");
+  return validateResponse(data, ApiTokenValidator.array(), "fetchApiTokens");
+}
+
+export async function createApiToken(name: string): Promise<ApiTokenCreated> {
+  const token = getAuthToken();
+
+  if (!token) {
+    throw new Error("No valid authentication token available");
+  }
+
+  const response = await axios.post(
+    `${API_URL}/tokens/`,
+    { name },
+    { headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } },
+  );
+
+  return validateResponse(response.data, ApiTokenCreatedValidator, "createApiToken");
+}
+
+export async function deleteApiToken(id: string): Promise<void> {
+  const token = getAuthToken();
+
+  if (!token) {
+    throw new Error("No valid authentication token available");
+  }
+
+  await axios.delete(`${API_URL}/tokens/${id}/`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export async function authenticateWithGoogle(userData: UserCreate): Promise<GoogleAuthResponse> {

@@ -3,6 +3,7 @@ import uuid
 from enum import StrEnum
 
 from pydantic import BaseModel, field_serializer, field_validator, model_validator
+from pydantic import Field as PydanticField
 from sqlalchemy import JSON
 from sqlmodel import Field, Relationship, SQLModel
 
@@ -69,6 +70,33 @@ class UserUpdate(BaseModel):
         if v is not None and v not in ["leaflet", "openlayers", "mapbox"]:
             raise ValueError("Map must be one of: leaflet, openlayers, mapbox")
         return v
+
+
+class ApiTokenBase(SQLModel):
+    id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    name: str
+    prefix: str
+    created_at: datetime.datetime = Field(
+        default_factory=lambda: datetime.datetime.now(datetime.UTC)
+    )
+    last_used_at: datetime.datetime | None = None
+
+
+class ApiToken(ApiTokenBase, table=True):
+    user_id: str = Field(foreign_key="user.id", index=True)
+    token_hash: str = Field(unique=True)
+
+
+class ApiTokenPublic(ApiTokenBase):
+    pass
+
+
+class ApiTokenCreate(BaseModel):
+    name: str = PydanticField(min_length=1, max_length=100)
+
+
+class ApiTokenCreated(ApiTokenPublic):
+    token: str
 
 
 class ActivityUpdate(BaseModel):
