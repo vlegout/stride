@@ -103,6 +103,41 @@ test.describe("Activities Page", () => {
     await expect(achievements.getByRole("listitem")).toHaveCount(1);
   });
 
+  test("adds, expands and clears a long description on mobile", async ({ page }) => {
+    const run = { ...workouts[0], description: null as string | null };
+    await page.route(`**/activities/${run.id}/`, async (route) => {
+      const request = route.request();
+      if (request.method() === "PATCH") run.description = request.postDataJSON().description;
+      await route.fulfill({ json: run });
+    });
+    await page.route(`**/activities/${run.id}/zones/`, (route) => route.fulfill({ json: {} }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("link", { name: /Morning run #1\b/ }).click();
+    const add = page.getByRole("button", { name: "Add description" });
+    const field = page.getByRole("textbox", { name: "Description" });
+    const save = page.getByRole("button", { name: "Update Activity" });
+    const description = `Échauffement 🏃\n\n${"Hill repeats. ".repeat(100)}Fast finish`;
+    await add.click();
+    await expect(field).toBeFocused();
+    await field.fill(description);
+    await save.click();
+    const more = page.getByRole("button", { name: "Show more", exact: true });
+    await expect(more).toBeVisible();
+    await page.reload();
+    await more.click();
+    await expect(page.getByRole("button", { name: "Show less" })).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByText(/Fast finish/)).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByRole("button", { name: "Show less" }).click();
+    await page.getByRole("button", { name: "Edit activity" }).click();
+    await expect(field).toHaveValue(description);
+    await field.clear();
+    await save.click();
+    await expect(add).toBeVisible();
+    await page.reload();
+    await expect(add).toBeVisible();
+  });
+
   test("restores list position on return from a workout", async ({ page }) => {
     const activity = workouts[20];
     await page.route(`**/activities/${activity.id}/`, (r) => r.fulfill({ json: activity }));

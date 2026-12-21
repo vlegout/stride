@@ -230,10 +230,11 @@ export async function fetchPowerProfile(): Promise<PowerProfileResponse> {
   return validateResponse(data, PowerProfileResponseValidator, "fetchPowerProfile");
 }
 
-export async function uploadActivity(fitFile: File, title: string, race: boolean): Promise<Activity> {
+export async function uploadActivity(fitFile: File, title: string, race: boolean, description = ""): Promise<Activity> {
   const formData = new FormData();
   formData.append("fit_file", fitFile);
   formData.append("title", title);
+  if (description) formData.append("description", description);
   formData.append("race", race.toString());
 
   const token = getAuthToken();

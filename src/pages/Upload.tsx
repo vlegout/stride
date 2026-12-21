@@ -6,11 +6,13 @@ import { Box, Button, Alert, CircularProgress } from "@mui/material";
 import JSZip from "jszip";
 import type { AxiosError } from "axios";
 
+import { ActivityDescriptionField } from "../components/ActivityDescription";
 import { uploadActivity } from "../api";
 import { PageHeader, FormField, SectionContainer } from "../components/ui";
 
 const Upload = () => {
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [race, setRace] = useState(false);
   const [fitFile, setFitFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -19,8 +21,7 @@ const Upload = () => {
   const navigate = useNavigate();
 
   const uploadMutation = useMutation({
-    mutationFn: ({ file, title, race }: { file: File; title: string; race: boolean }) =>
-      uploadActivity(file, title, race),
+    mutationFn: (file: File) => uploadActivity(file, title.trim(), race, description.trim()),
     onSuccess: (activity) => {
       invalidateActivityQueries(queryClient);
       navigate(`/activities/${activity.id}`);
@@ -91,7 +92,7 @@ const Upload = () => {
     }
 
     setError(null);
-    uploadMutation.mutate({ file: fitFile, title: title.trim(), race });
+    uploadMutation.mutate(fitFile);
   };
 
   return (
@@ -115,6 +116,8 @@ const Upload = () => {
             disabled={uploadMutation.isPending}
             placeholder="Enter activity title"
           />
+
+          <ActivityDescriptionField value={description} onChange={setDescription} disabled={uploadMutation.isPending} />
 
           <FormField
             type="checkbox"

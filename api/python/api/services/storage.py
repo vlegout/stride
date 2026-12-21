@@ -43,6 +43,7 @@ class StorageService:
         fit_filename: str,
         title: str,
         race: bool,
+        description: str = "",
     ) -> None:
         fit_s3_key = f"data/fit/{fit_filename}"
         self.upload_file(fit_file_path, fit_s3_key)
@@ -50,6 +51,8 @@ class StorageService:
         now = datetime.datetime.now()
         yaml_s3_key = f"data/{now.year}/{now.month:02d}/{generate_random_string()}.yaml"
         yaml_content = {"fit": fit_filename, "title": title, "race": race}
+        if description:
+            yaml_content["description"] = description
         yaml_string = yaml.dump(yaml_content, default_flow_style=False)
         self.upload_content(yaml_string, yaml_s3_key, content_type="text/yaml")
 

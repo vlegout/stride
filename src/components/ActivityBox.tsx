@@ -1,4 +1,4 @@
-import { Box, IconButton, Paper, Typography } from "@mui/material";
+import { Box, Button, IconButton, Paper, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import { useState } from "react";
@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import type { Activity, WeeklyActivitySummary } from "../types";
 import { clock, formatDateTime, formatDistance, formatSpeed } from "../utils";
 import ActivityLogo from "./ActivityLogo";
+import { ActivityDescription } from "./ActivityDescription";
 import EditActivityModal from "./EditActivityModal";
 
 export function RoutePreview({
@@ -161,7 +162,7 @@ function Details({ groups }: { groups: Record<string, Metric[]> }) {
 }
 
 const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; isDetailed?: boolean }) => {
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState<"activity" | "description" | null>(null);
   if (!isDetailed) return <ActivityRow activity={a} />;
   const cycling = a.sport === "cycling",
     pool = a.sport === "swimming";
@@ -195,7 +196,7 @@ const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; 
               .join(" · ")}
           </Typography>
         </Box>
-        <IconButton aria-label="Edit activity" onClick={() => setEdit(true)}>
+        <IconButton aria-label="Edit activity" onClick={() => setEdit("activity")}>
           <EditIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -243,8 +244,23 @@ const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; 
             Equipment: [["Device", a.device]],
           }}
         />
+        {a.description?.trim() ? (
+          <ActivityDescription key={a.description} text={a.description} />
+        ) : (
+          <Button onClick={() => setEdit("description")} sx={{ color: "#a53b0e", textTransform: "none", px: 0 }}>
+            Add description
+          </Button>
+        )}
       </Paper>
-      <EditActivityModal open={edit} onClose={() => setEdit(false)} activity={a} />
+      {edit && (
+        <EditActivityModal
+          key={a.id}
+          open
+          focusDescription={edit === "description"}
+          onClose={() => setEdit(null)}
+          activity={a}
+        />
+      )}
     </>
   );
 };

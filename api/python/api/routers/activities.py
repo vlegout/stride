@@ -399,6 +399,7 @@ def create_activity(
     fit_file: UploadFile = File(...),
     title: str = Form(...),
     race: bool = Form(False),
+    description: str = Form(""),
     user_id: str = Depends(get_current_user_id),
     activity_service: ActivityService = Depends(get_activity_service_dependency),
     session: Session = Depends(get_session),
@@ -428,6 +429,7 @@ def create_activity(
             fit_file_path=temp_fit_path,
             fit_filename=fit_file.filename,
             title=title,
+            description=description,
             race=race,
         )
         return ActivityPublic.model_validate(activity)

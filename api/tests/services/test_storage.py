@@ -1,6 +1,7 @@
 from unittest.mock import Mock, patch
 
 import pytest
+import yaml
 from api.services.exceptions import StorageServiceError
 from api.services.storage import StorageService
 from botocore.exceptions import ClientError
@@ -110,7 +111,10 @@ class TestStorageService:
         mock_boto_client.return_value = mock_s3
 
         service = StorageService()
-        service.upload_activity_files("/tmp/test.fit", "test.fit", "Morning Run", True)
+        description = "Séance du matin 🏃\n\nNotes: 3 x 2 km"
+        service.upload_activity_files(
+            "/tmp/test.fit", "test.fit", "Morning Run", True, description
+        )
 
         assert mock_s3.upload_file.call_count == 1
         upload_file_call = mock_s3.upload_file.call_args[0]
@@ -125,3 +129,4 @@ class TestStorageService:
         assert b"fit: test.fit" in put_object_call["Body"]
         assert b"title: Morning Run" in put_object_call["Body"]
         assert b"race: true" in put_object_call["Body"]
+        assert yaml.safe_load(put_object_call["Body"])["description"] == description

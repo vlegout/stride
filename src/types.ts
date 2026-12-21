@@ -163,6 +163,7 @@ export const Activity = type({
 export type Activity = typeof Activity.infer;
 
 export const ActivityUpdate = type({
+  "description?": "string | null",
   "title?": NonEmptyString,
   race: "boolean?",
 });

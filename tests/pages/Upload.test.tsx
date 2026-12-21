@@ -159,6 +159,8 @@ describe("Upload", () => {
 
     const titleInput = screen.getByLabelText(/Activity Title/i);
     fireEvent.change(titleInput, { target: { value: "Test Run" } });
+    const description = `Easy run\n\n${"Hilly route. ".repeat(100)}`;
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: description } });
 
     const file = new File(["test"], "test.fit", { type: "application/octet-stream" });
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -173,7 +175,7 @@ describe("Upload", () => {
     fireEvent.click(uploadButton);
 
     await waitFor(() => {
-      expect(api.uploadActivity).toHaveBeenCalledWith(file, "Test Run", false);
+      expect(api.uploadActivity).toHaveBeenCalledWith(file, "Test Run", false, description.trim());
     });
 
     await waitFor(() => {
@@ -205,7 +207,7 @@ describe("Upload", () => {
     fireEvent.click(uploadButton);
 
     await waitFor(() => {
-      expect(api.uploadActivity).toHaveBeenCalledWith(file, "Race Day", true);
+      expect(api.uploadActivity).toHaveBeenCalledWith(file, "Race Day", true, "");
     });
   });
 
@@ -327,6 +329,7 @@ describe("Upload", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText(/Activity Title/i)).toBeDisabled();
+      expect(screen.getByRole("textbox", { name: "Description" })).toBeDisabled();
     });
 
     resolveUpload(mockActivity);

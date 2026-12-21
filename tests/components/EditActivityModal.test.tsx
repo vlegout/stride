@@ -151,6 +151,46 @@ describe("EditActivityModal", () => {
     expect(api.updateActivity).not.toHaveBeenCalled();
   });
 
+  it("prefills the description and saves only the edited paragraphs", async () => {
+    const activity = createMockActivity({ description: "Old notes" });
+    renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);
+    const field = screen.getByRole("textbox", { name: "Description" });
+    expect(field).toHaveValue("Old notes");
+    const description = `Échauffement\n\n${"Easy miles 🏃".repeat(200)}`;
+    fireEvent.change(field, { target: { value: description } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Activity" }));
+    await waitFor(() => expect(api.updateActivity).toHaveBeenCalledWith(activity.id, { description }));
+  });
+
+  it("clears an existing description without changing the race or title", async () => {
+    const activity = createMockActivity({ description: "Old notes", race: true });
+    renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Description" }), { target: { value: "  \n " } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Activity" }));
+    await waitFor(() => expect(api.updateActivity).toHaveBeenCalledWith(activity.id, { description: null }));
+  });
+
+  it("keeps a draft after an error and discards it on cancel", async () => {
+    vi.mocked(api.updateActivity).mockRejectedValueOnce(new Error("offline"));
+    const activity = createMockActivity({ description: null });
+    renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);
+    const field = screen.getByRole("textbox", { name: "Description" });
+    fireEvent.change(field, { target: { value: "A draft" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Activity" }));
+    await screen.findByText("Failed to update activity");
+    expect(field).toHaveValue("A draft");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(field).toHaveValue("");
+  });
+
+  it("does not resend an existing description on a title-only edit", async () => {
+    const activity = createMockActivity({ description: "Keep this\n\nexactly as written.  " });
+    renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);
+    fireEvent.change(screen.getByRole("textbox", { name: /Activity Title/i }), { target: { value: "New title" } });
+    fireEvent.click(screen.getByRole("button", { name: "Update Activity" }));
+    await waitFor(() => expect(api.updateActivity).toHaveBeenCalledWith(activity.id, { title: "New title" }));
+  });
+
   it("calls updateActivity when title is changed", async () => {
     const user = userEvent.setup();
     renderWithProviders(<EditActivityModal {...defaultProps} />);
