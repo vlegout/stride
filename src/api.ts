@@ -310,7 +310,11 @@ export async function updateUser(updates: UserUpdate): Promise<User> {
   return validateResponse(response.data, UserValidator, "updateUser");
 }
 
-export const MCP_URL = `${API_URL || window.location.origin}/mcp`;
+export function buildMcpUrl(base: string): string {
+  return `${base.replace(/\/+$/, "")}/mcp`;
+}
+
+export const MCP_URL = buildMcpUrl(API_URL || window.location.origin);
 
 export async function fetchApiTokens(): Promise<ApiToken[]> {
   const data = await apiCall("/tokens/");
