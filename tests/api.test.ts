@@ -781,3 +781,11 @@ describe("API", () => {
     });
   });
 });
+
+describe("buildMcpUrl", () => {
+  it("appends /mcp without doubling slashes", () => {
+    expect(api.buildMcpUrl("https://api.example.com")).toBe("https://api.example.com/mcp");
+    expect(api.buildMcpUrl("https://api.example.com/")).toBe("https://api.example.com/mcp");
+    expect(api.buildMcpUrl("https://api.example.com//")).toBe("https://api.example.com/mcp");
+  });
+});
