@@ -311,7 +311,11 @@ class TestZoneService:
         mock_exec_zone = Mock()
         mock_exec_zone.first.return_value = hr_zone
 
-        mock_session.exec.side_effect = [mock_exec_activities] + [mock_exec_zone] * 20
+        mock_session.exec.side_effect = [
+            mock_exec_activities,
+            *[mock_exec_zone] * 10,
+            Mock(first=Mock(return_value=None)),
+        ]
 
         service.update_user_zones("test-user")
 
@@ -350,50 +354,58 @@ class TestZoneService:
         mock_exec_zone = Mock()
         mock_exec_zone.first.return_value = pace_zone
 
-        mock_session.exec.side_effect = [mock_exec_activities] + [mock_exec_zone] * 10
-
-        service.update_user_zones("test-user")
-
-        mock_session.add.assert_called()
-
-    def test_update_user_zones_updates_power(self, service, mock_session):
-        activities = [
-            Activity(
-                id=uuid.uuid4(),
-                sport="cycling",
-                user_id="test-user",
-                title="Ride 1",
-                start_time=int(datetime.datetime.now().timestamp()),
-                total_distance=30000,
-                total_elapsed_time=3600,
-                total_timer_time=3600,
-                max_power=300.0,
-                fit="test.fit",
-                device="Test",
-                race=False,
-                timestamp=0,
-            ),
+        mock_session.exec.side_effect = [
+            mock_exec_activities,
+            *[mock_exec_zone] * 5,
+            Mock(first=Mock(return_value=None)),
         ]
 
-        power_zone = Zone(
-            id=uuid.uuid4(),
-            user_id="test-user",
-            type="power",
-            index=1,
-            max_value=150.0,
-        )
-
-        mock_exec_activities = Mock()
-        mock_exec_activities.all.return_value = activities
-
-        mock_exec_zone = Mock()
-        mock_exec_zone.first.return_value = power_zone
-
-        mock_session.exec.side_effect = [mock_exec_activities] + [mock_exec_zone] * 5
-
         service.update_user_zones("test-user")
 
         mock_session.add.assert_called()
+
+    def test_update_power_zones_uses_ftp(self, service, mock_session):
+        zones = [
+            Zone(user_id="test-user", type="power", index=i, max_value=0.0)
+            for i in range(1, 6)
+        ]
+        ftp = Mock()
+        ftp.first.return_value = 200
+        results = [Mock() for _ in zones]
+        for result, zone in zip(results, zones):
+            result.first.return_value = zone
+        mock_session.exec.side_effect = [ftp, *results]
+
+        service.update_power_zones("test-user")
+
+        assert [z.max_value for z in zones] == pytest.approx([110, 150, 180, 210, 240])
+
+    def test_update_power_zones_without_ftp(self, service, mock_session):
+        mock_session.exec.return_value.first.return_value = None
+
+        service.update_power_zones("test-user")
+
+        mock_session.add.assert_not_called()
+
+    def test_calculate_power_zones_top_zone_is_open_ended(self, service):
+        zones = [
+            Zone(id=uuid.uuid4(), user_id="u", type="power", index=i, max_value=m)
+            for i, m in ((1, 100.0), (2, 200.0))
+        ]
+        tracepoints = [
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=uuid.uuid4(),
+                timestamp=datetime.datetime.fromtimestamp(i * 60),
+                distance=0,
+                heart_rate=None,
+                speed=0.0,
+                power=power,
+            )
+            for i, power in enumerate((150, 500, 90))
+        ]
+
+        assert service.calculate_power_zones(zones, tracepoints) == {zones[1].id: 120.0}
 
     def test_create_default_zones(self, service, mock_session):
         service.create_default_zones("test-user")

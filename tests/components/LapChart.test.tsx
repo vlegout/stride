@@ -113,6 +113,13 @@ describe("Analysis", () => {
     expect(hard.intervals).toHaveLength(1);
     expect(zoneRows("Power", zones, tracepoints)[0].intervals).toEqual([]);
   });
+  it("keeps the top power zone open-ended", () => {
+    const zones = [100, 200].map((max, i) => ({ zone: i + 1, time: 60, percentage: 50, max }));
+    const trace = tracepoints.map((p) => ({ ...p, power: 500 }));
+    const rows = zoneRows("Power", zones, trace);
+    expect(rows.map((r) => r.range)).toEqual(["≤ 100", "> 100"]);
+    expect(rows.map((r) => r.intervals.length)).toEqual([0, 1]);
+  });
   it("applies reversed pace thresholds and includes slower samples in zone one", () => {
     const zones = [390, 360, 300].map((max, i) => ({ zone: i + 1, time: 60, percentage: 33, max }));
     const rows = zoneRows("Pace", zones, tracepoints);

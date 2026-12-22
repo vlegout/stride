@@ -53,7 +53,6 @@ DEFAULT_POWER_ZONE_4_MAX = 264.0  # Lactate threshold (watts)
 DEFAULT_POWER_ZONE_5_MAX = 310.0  # VO2 max (watts)
 
 # Estimation constants
-FTP_FROM_MAX_POWER_MULTIPLIER = 0.85  # Estimate FTP as 85% of max power
 MAX_HR_SAFETY_CAP = 200  # Cap estimated max HR at 200 bpm
 HR_PERCENTILE_95_INDEX = 0.05  # Use 95th percentile (top 5%)
 PACE_CONSERVATIVENESS_FACTOR = 1.15  # Add 15% when estimating from short runs

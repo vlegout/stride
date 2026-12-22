@@ -104,6 +104,8 @@ class ActivityService:
         if activity.sport == "cycling":
             activity_date = datetime.date.fromtimestamp(activity.start_time)
             update_ftp_for_date(self.session, user_id, activity_date)
+            self.zone.update_power_zones(user_id)
+            self.session.commit()
 
         return activity
 

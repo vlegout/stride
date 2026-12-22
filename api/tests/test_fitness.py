@@ -197,6 +197,26 @@ class TestFitness(unittest.TestCase):
         assert tss is not None
         self.assertAlmostEqual(tss, 100.0, places=1)
 
+    def test_estimate_running_tss_missing_heart_rate(self):
+        activity = Activity(
+            id=uuid.uuid4(),
+            fit="run.fit",
+            title="Threshold run",
+            description="",
+            sport="running",
+            device="test",
+            race=False,
+            start_time=1640995200,
+            timestamp=1640995200,
+            total_timer_time=3600.0,
+            total_elapsed_time=3600.0,
+            total_distance=10000.0,
+            avg_heart_rate=255,
+            user_id="test-user-id",
+        )
+
+        assert estimate_running_tss(activity, threshold_hr=170.0) is None
+
     def test_estimate_running_tss_easy_run(self):
         """An easier run (IF < 1) yields proportionally lower hrTSS."""
         activity = Activity(

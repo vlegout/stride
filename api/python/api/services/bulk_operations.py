@@ -145,6 +145,8 @@ class BulkOperationService:
             self.zone_service.update_user_zones(user.id)
             updated_count += 1
 
+        self.session.commit()
+
         return BulkOperationResult(
             processed_count=updated_count,
             skipped_count=skipped_count,
@@ -530,6 +532,7 @@ class BulkOperationService:
                 if activity.sport == "cycling" and activity.user_id:
                     activity_date = datetime.date.fromtimestamp(activity.start_time)
                     update_ftp_for_date(self.session, activity.user_id, activity_date)
+                    self.zone_service.update_power_zones(activity.user_id)
 
                 processed_count += 1
 
