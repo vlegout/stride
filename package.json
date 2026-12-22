@@ -69,7 +69,7 @@
     "@vitest/coverage-v8": "^5.0.0",
     "@vitest/ui": "^5.1.2",
     "baseline-browser-mapping": "^2.11.44",
-    "chromatic": "^18.19.1",
+    "chromatic": "^19.0.0",
     "jsdom": "^31.2.0",
     "nyc": "^18.0.0",
     "playwright": "^1.65.2",
