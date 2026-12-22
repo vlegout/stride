@@ -4,6 +4,7 @@ import json
 import os
 import unittest
 import uuid
+from typing import Any
 from unittest.mock import MagicMock, Mock, patch
 from zoneinfo import ZoneInfo
 
@@ -502,7 +503,7 @@ class TestActivitiesEndpointRequiresAuth(unittest.TestCase):
 
 def _make_activity(**overrides):
     """Helper to create a mock Activity with sensible defaults."""
-    defaults = {
+    defaults: dict[str, Any] = {
         "id": uuid.uuid4(),
         "fit": "test.fit",
         "status": "created",
@@ -611,6 +612,7 @@ class TestActivityLog(_AuthenticatedTestCase):
         run = _make_activity(
             start_time=self.start,
             description="Steady 80% effort",
+            perceived_effort=4,
             total_distance=5000,
             total_timer_time=1500,
             training_stress_score=45,
@@ -664,6 +666,47 @@ class TestActivityLog(_AuthenticatedTestCase):
         )
         self.assertEqual(response.status_code, 200, response.text)
         return response.json()
+
+    def test_filter_by_perceived_effort(self):
+        rated = self.log(perceived_effort=4, race=True)
+        self.assertEqual(rated["totals"]["distance"], 5000)
+        self.assertEqual([a["perceived_effort"] for a in rated["activities"]], [4])
+        self.assertEqual(
+            self.log(perceived_effort=4, training=True)["totals"]["count"], 0
+        )
+        unrated = self.log(perceived_effort="unrated")
+        self.assertEqual(unrated["totals"]["count"], 2)
+        self.assertTrue(
+            all(a["perceived_effort"] is None for a in unrated["activities"])
+        )
+        for invalid in ("0", "6", "2.5", "easy"):
+            response = self.client.get(
+                "/activities/",
+                params={"perceived_effort": invalid},
+                headers=self.auth_headers,
+            )
+            self.assertEqual(response.status_code, 422)
+
+    def test_rate_and_clear_an_activity(self):
+        activity = self.log(race=True)["activities"][0]
+        url = f"/activities/{activity['id']}/"
+        for changes, expected in [
+            ({"perceived_effort": 1}, 1),
+            ({"title": "Changed"}, 1),
+            ({"perceived_effort": 5}, 5),
+            ({"perceived_effort": None}, None),
+        ]:
+            response = self.client.patch(url, json=changes, headers=self.auth_headers)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["perceived_effort"], expected)
+            self.assertEqual(
+                self.log(race=True)["activities"][0]["perceived_effort"], expected
+            )
+        for invalid in (0, 6, 2.5, True, "2"):
+            response = self.client.patch(
+                url, json={"perceived_effort": invalid}, headers=self.auth_headers
+            )
+            self.assertEqual(response.status_code, 422)
 
     def test_summaries_independent_of_page_and_scoped_to_user_and_period(self):
         data = self.log(

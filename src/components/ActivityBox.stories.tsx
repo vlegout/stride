@@ -13,6 +13,7 @@ const mockRunningActivity: Activity = {
   sport: "running",
   device: "Garmin Forerunner 945",
   race: false,
+  perceived_effort: 2,
   start_time: 1640995200, // Jan 1, 2022 8:00:00 AM UTC
   total_timer_time: 2700, // 45 minutes
   total_elapsed_time: 2730, // 45.5 minutes

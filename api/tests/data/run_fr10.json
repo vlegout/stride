@@ -7,6 +7,7 @@
   "sport": "running",
   "device": "FR 10",
   "race": false,
+  "perceived_effort": null,
   "start_time": 1370944388,
   "timestamp": 1370945754,
   "total_timer_time": 1363.0,

@@ -72,6 +72,7 @@ def read_weeks(
                 avg_power=activity.avg_power,
                 training_stress_score=activity.training_stress_score,
                 race=activity.race,
+                perceived_effort=activity.perceived_effort,
             )
             for activity in sorted(
                 week_activities, key=lambda a: a.start_time, reverse=True

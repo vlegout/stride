@@ -219,7 +219,7 @@ def test_tools_list(client):
 
 
 def test_list_activities_only_returns_own_activities(client, session):
-    ride = _activity()
+    ride = _activity(perceived_effort=2)
     run = _activity(
         sport="running", title="Run", start_time=1745000000, total_distance=10000
     )
@@ -233,6 +233,11 @@ def test_list_activities_only_returns_own_activities(client, session):
     assert result["activities"][0]["start_date"] == "2025-04-27T14:08:38+00:00"
     assert "laps" not in result["activities"][0]
     assert "fit" not in result["activities"][0]
+
+    result = _call(client, token, "list_activities", perceived_effort=2)
+    assert [a["perceived_effort"] for a in result["activities"]] == [2]
+    result = _call(client, token, "list_activities", perceived_effort="unrated")
+    assert [a["title"] for a in result["activities"]] == ["Run"]
 
     result = _call(client, token, "list_activities", sport="running")
     assert [a["title"] for a in result["activities"]] == ["Run"]
@@ -259,7 +264,7 @@ def test_list_activities_rejects_bad_input(client):
 
 
 def test_get_activity(client, session):
-    ride = _activity()
+    ride = _activity(perceived_effort=4)
     other = _activity(OTHER_ID)
     session.add_all([ride, other])
     session.add(
@@ -287,6 +292,7 @@ def test_get_activity(client, session):
 
     result = _call(client, token, "get_activity", activity_id=str(ride.id))
     assert result["title"] == "Long ride"
+    assert result["perceived_effort"] == 4
     assert result["start_date"] == "2025-04-27T14:08:38+00:00"
     assert result["best_efforts"] == [
         {"duration": 5.0, "power": 600.0},

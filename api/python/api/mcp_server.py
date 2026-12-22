@@ -18,7 +18,7 @@ from starlette.types import Receive, Scope, Send
 from api.db import engine
 from api.dependencies import MCP_PATH, get_timezone
 from api.fitness import calculate_fitness_and_weekly_data, get_ftp_data
-from api.model import Activity, Sport
+from api.model import Activity, PerceivedEffortFilter, Sport
 from api.routers.activities import (
     read_activities,
     read_activity,
@@ -154,6 +154,7 @@ def list_activities(
     end_date: str | None = None,
     search: str = "",
     races_only: bool = False,
+    perceived_effort: PerceivedEffortFilter | None = None,
     min_distance_km: float | None = None,
     max_distance_km: float | None = None,
     order_by: Literal[
@@ -180,6 +181,8 @@ def list_activities(
         end_date: Exclusive end, ISO 8601 date or datetime.
         search: Text to look for in title, description and location.
         races_only: Only activities marked as races.
+        perceived_effort: Self-rating (1 very easy, 2 easy, 3 moderate, 4 hard,
+            5 very hard), or "unrated" for activities without a rating.
         min_distance_km: Minimum distance in kilometers.
         max_distance_km: Maximum distance in kilometers.
         order_by: Field to sort by.
@@ -210,6 +213,7 @@ def list_activities(
             max_tss=None,
             achievements=False,
             training=False,
+            perceived_effort=perceived_effort,
             summary=True,
             preview=False,
             week_zone=None,
@@ -232,6 +236,8 @@ def get_activity(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
     seconds over standard distances in meters; cycling: best average power in
     watts over standard durations in seconds), achievements, and the user's
     previous bests for the same targets before this activity, for comparison.
+    perceived_effort is the user's rating from 1 (very easy) to 5 (very hard),
+    or null for an unrated activity.
 
     Args:
         activity_id: The activity id, as returned by list_activities.
