@@ -1,7 +1,7 @@
 """Fix stored TSS, intensity factor and power zones
 
 Revision ID: b4d6f8a0c2e4
-Revises: a3c5e7f9b1d2
+Revises: f83b42d170ea
 Create Date: 2026-12-22 10:00:00.000000
 
 """
@@ -11,7 +11,7 @@ from collections.abc import Sequence
 from alembic import op
 
 revision: str = "b4d6f8a0c2e4"
-down_revision: str | Sequence[str] | None = "a3c5e7f9b1d2"
+down_revision: str | Sequence[str] | None = "f83b42d170ea"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
