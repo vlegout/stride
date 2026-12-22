@@ -1,16 +1,13 @@
 from sqlmodel import Session, select
 
 from api.model import Activity, Lap, Performance, PerformancePower, Tracepoint, Zone
-from api.utils import (
-    _calculate_heart_rate_zones,
-    _calculate_pace_zones,
-    _calculate_power_zones,
-)
+from api.services.zone import ZoneService
 
 
 class ActivityFormatter:
     def __init__(self, session: Session):
         self.session = session
+        self.zone_service = ZoneService(session)
 
     def format_activity(self, activity: Activity) -> str:
         return f"Activity: {activity}"
@@ -79,7 +76,9 @@ class ActivityFormatter:
         power_zone_data_display = {}
 
         if heart_rate_zones and any(tp.heart_rate for tp in tracepoints):
-            hr_zone_data = _calculate_heart_rate_zones(heart_rate_zones, tracepoints)
+            hr_zone_data = self.zone_service.calculate_heart_rate_zones(
+                heart_rate_zones, tracepoints
+            )
             for zone in heart_rate_zones:
                 if zone.id in hr_zone_data:
                     hr_zone_data_display[
@@ -87,7 +86,9 @@ class ActivityFormatter:
                     ] = hr_zone_data[zone.id]
 
         if pace_zones and activity.sport == "running":
-            pace_zone_data = _calculate_pace_zones(pace_zones, tracepoints)
+            pace_zone_data = self.zone_service.calculate_pace_zones(
+                pace_zones, tracepoints
+            )
             for zone in pace_zones:
                 if zone.id in pace_zone_data:
                     pace_min = int(zone.max_value // 60)
@@ -119,7 +120,9 @@ class ActivityFormatter:
             and activity.sport == "cycling"
             and any(tp.power for tp in tracepoints)
         ):
-            power_zone_data = _calculate_power_zones(power_zones, tracepoints)
+            power_zone_data = self.zone_service.calculate_power_zones(
+                power_zones, tracepoints
+            )
             for zone in power_zones:
                 if zone.id in power_zone_data:
                     power_zone_data_display[
