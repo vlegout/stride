@@ -2,13 +2,14 @@ import datetime
 import uuid
 from typing import Any
 
-from sqlmodel import Session, select
+from sqlmodel import Session, col, select
 
 from api.model import (
     Activity,
     ActivityZoneHeartRate,
     ActivityZonePace,
     ActivityZonePower,
+    Ftp,
     Tracepoint,
     Zone,
 )
@@ -29,7 +30,6 @@ from api.utils import (
     DEFAULT_POWER_ZONE_4_MAX,
     DEFAULT_POWER_ZONE_5_MAX,
     FASTEST_RUNS_PERCENTILE,
-    FTP_FROM_MAX_POWER_MULTIPLIER,
     HR_PERCENTILE_95_INDEX,
     HR_ZONE_1_MAX_PCT,
     HR_ZONE_2_MAX_PCT,
@@ -237,34 +237,34 @@ class ZoneService:
                     zone.max_value = zone_data["max_value"]
                     self.session.add(zone)
 
-        cycling_activities = [
-            a for a in activities if a.sport == "cycling" and a.max_power is not None
+        self.update_power_zones(user_id)
+
+    def update_power_zones(self, user_id: str) -> None:
+        ftp = self.session.exec(
+            select(Ftp.ftp).where(Ftp.user_id == user_id).order_by(col(Ftp.date).desc())
+        ).first()
+        if not ftp:
+            return
+
+        power_zones = [
+            {"index": 1, "max_value": ftp * POWER_ZONE_1_MAX_PCT},
+            {"index": 2, "max_value": ftp * POWER_ZONE_2_MAX_PCT},
+            {"index": 3, "max_value": ftp * POWER_ZONE_3_MAX_PCT},
+            {"index": 4, "max_value": ftp * POWER_ZONE_4_MAX_PCT},
+            {"index": 5, "max_value": ftp * POWER_ZONE_5_MAX_PCT},
         ]
-        if cycling_activities:
-            max_powers = [
-                a.max_power for a in cycling_activities if a.max_power is not None
-            ]
-            estimated_ftp = max(max_powers) * FTP_FROM_MAX_POWER_MULTIPLIER
 
-            power_zones = [
-                {"index": 1, "max_value": estimated_ftp * POWER_ZONE_1_MAX_PCT},
-                {"index": 2, "max_value": estimated_ftp * POWER_ZONE_2_MAX_PCT},
-                {"index": 3, "max_value": estimated_ftp * POWER_ZONE_3_MAX_PCT},
-                {"index": 4, "max_value": estimated_ftp * POWER_ZONE_4_MAX_PCT},
-                {"index": 5, "max_value": estimated_ftp * POWER_ZONE_5_MAX_PCT},
-            ]
-
-            for zone_data in power_zones:
-                zone = self.session.exec(
-                    select(Zone).where(
-                        Zone.user_id == user_id,
-                        Zone.type == "power",
-                        Zone.index == zone_data["index"],
-                    )
-                ).first()
-                if zone:
-                    zone.max_value = zone_data["max_value"]
-                    self.session.add(zone)
+        for zone_data in power_zones:
+            zone = self.session.exec(
+                select(Zone).where(
+                    Zone.user_id == user_id,
+                    Zone.type == "power",
+                    Zone.index == zone_data["index"],
+                )
+            ).first()
+            if zone:
+                zone.max_value = zone_data["max_value"]
+                self.session.add(zone)
 
     def create_default_zones(self, user_id: str):
         default_zones: list[dict[str, Any]] = [
@@ -373,13 +373,12 @@ class ZoneService:
 
             time_diff = (next_tp.timestamp - current_tp.timestamp).total_seconds()
 
-            zone_id = None
+            zone_id = sorted_zones[-1].id
             for zone in sorted_zones:
                 if current_tp.power <= zone.max_value:
                     zone_id = zone.id
                     break
 
-            if zone_id:
-                zone_data[zone_id] = zone_data.get(zone_id, 0) + time_diff
+            zone_data[zone_id] = zone_data.get(zone_id, 0) + time_diff
 
         return zone_data

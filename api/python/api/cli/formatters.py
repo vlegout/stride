@@ -123,11 +123,17 @@ class ActivityFormatter:
             power_zone_data = self.zone_service.calculate_power_zones(
                 power_zones, tracepoints
             )
-            for zone in power_zones:
+            power_zones.sort(key=lambda z: z.max_value)
+            for i, zone in enumerate(power_zones):
                 if zone.id in power_zone_data:
-                    power_zone_data_display[
-                        f"Power Zone {zone.index} (≤{zone.max_value:.0f} W)"
-                    ] = power_zone_data[zone.id]
+                    limit = (
+                        f">{power_zones[i - 1].max_value:.0f}"
+                        if i and i == len(power_zones) - 1
+                        else f"≤{zone.max_value:.0f}"
+                    )
+                    power_zone_data_display[f"Power Zone {zone.index} ({limit} W)"] = (
+                        power_zone_data[zone.id]
+                    )
 
         if (
             not hr_zone_data_display

@@ -108,7 +108,8 @@ export function zoneRows(metric: ZoneMetric, zones: ZoneSummary[], trace: TraceP
   const pace = metric === "Pace";
   const rows = zones.map((z, i) => {
     const lower = zones[pace ? i + 1 : i - 1]?.max;
-    const upper = pace && z.zone === 1 ? undefined : z.max;
+    const open = pace ? z.zone === 1 : metric === "Power" && i > 0 && i === zones.length - 1;
+    const upper = open ? undefined : z.max;
     const format = (v: number) => (pace ? clock(v) : Math.floor(v).toString());
     const range =
       upper == null
@@ -120,13 +121,14 @@ export function zoneRows(metric: ZoneMetric, zones: ZoneSummary[], trace: TraceP
           : `${format(pace ? lower : Math.floor(lower) + 1)}–${format(upper)}`;
     return { ...z, range, intervals: [] as Interval[] };
   });
-  // Match ZoneService's inclusive upper limits and reversed pace ordering.
+  // Match ZoneService's inclusive upper limits, open-ended top power zone and reversed pace ordering.
   const ordered = pace ? [...rows].reverse() : rows;
   for (let i = 0; i < trace.length - 1; i++) {
     const p = trace[i];
     const value = pace ? (p.speed > 0 ? 3600 / p.speed : null) : metric === "Power" ? p.power : p.heart_rate;
     if (value == null) continue;
-    const row = ordered.find((r) => value <= r.max) ?? (pace ? rows[0] : undefined);
+    const row =
+      ordered.find((r) => value <= r.max) ?? (pace ? rows[0] : metric === "Power" ? rows[rows.length - 1] : undefined);
     if (!row) continue;
     const prev = row.intervals[row.intervals.length - 1];
     const end = times[i + 1],

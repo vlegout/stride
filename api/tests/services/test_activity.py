@@ -213,6 +213,7 @@ class TestActivityService:
         mock_update_ftp.assert_called_once_with(
             mock_session, "test-user", expected_date
         )
+        service.zone.update_power_zones.assert_called_once_with("test-user")
 
     @patch("api.services.activity.get_activity_from_fit")
     def test_create_activity_storage_upload_failure(

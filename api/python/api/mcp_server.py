@@ -1,9 +1,9 @@
 import datetime
 import math
 import uuid
-from collections.abc import AsyncGenerator, Callable, Generator
+from collections.abc import AsyncGenerator, Callable, Generator, Sequence
 from contextlib import asynccontextmanager, contextmanager
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -18,7 +18,14 @@ from starlette.types import Receive, Scope, Send
 from api.db import engine
 from api.dependencies import MCP_PATH, get_timezone
 from api.fitness import calculate_fitness_and_weekly_data, get_ftp_data
-from api.model import Activity, PerceivedEffortFilter, Sport
+from api.model import (
+    Activity,
+    Lap,
+    PerceivedEffortFilter,
+    Sport,
+    Tracepoint,
+    ZonePublic,
+)
 from api.routers.activities import (
     read_activities,
     read_activity,
@@ -40,8 +47,11 @@ INSTRUCTIONS = """Stride holds the user's running, cycling and swimming activiti
 recorded from FIT files. Units: distances in meters, durations in seconds, speeds in \
 km/h, power in watts, heart rate in beats per minute, ascent in meters. Timestamps \
 (start_time, timestamp) are Unix seconds; start_date gives the same moment in ISO 8601 \
-(UTC). Use list_activities to find activities, then get_activity for laps and best \
-efforts of one activity, and get_fit_file for a link to its original FIT file."""
+(UTC). Paces are written as min:sec per km (running) or per 100 m (swimming). Running \
+cadence counts one leg: double it for steps per minute. A null value was not recorded. \
+Use list_activities to find activities, then get_activity for laps and best efforts of \
+one activity, get_activity_streams for how heart rate, pace, power or altitude changed \
+during it, and get_fit_file for a link to its original FIT file."""
 
 LIST_EXCLUDE = {
     "fit",
@@ -74,6 +84,12 @@ DETAIL_EXCLUDE = {
 
 FIT_URL_EXPIRES_IN = 15 * 60
 
+ZONE_TYPES = ("heart_rate", "pace", "power")
+
+type Metric = Literal[
+    "heart_rate", "pace", "speed", "power", "cadence", "altitude", "temperature"
+]
+
 mcp = MCPServer(name="Stride", instructions=INSTRUCTIONS)
 
 
@@ -98,10 +114,107 @@ def _iso(timestamp: int) -> str:
     return datetime.datetime.fromtimestamp(timestamp, datetime.UTC).isoformat()
 
 
-def _activity(data: dict[str, Any]) -> dict[str, Any]:
-    if "start_time" in data:
-        data["start_date"] = _iso(data["start_time"])
+def _heart_rate(value: float | None) -> float | None:
+    # FIT files use 255 for a missing heart rate
+    return value if value and value < 255 else None
+
+
+def _clock(seconds: float) -> str:
+    minutes, seconds = divmod(round(seconds), 60)
+    return f"{minutes}:{seconds:02d}"
+
+
+def _pace(sport: str, distance: float, seconds: float) -> str | None:
+    if distance <= 0 or seconds <= 0:
+        return None
+    if sport == "running":
+        return f"{_clock(seconds / distance * 1000)}/km"
+    if sport == "swimming":
+        return f"{_clock(seconds / distance * 100)}/100m"
+    return None
+
+
+def _round(data: Any) -> Any:
+    if isinstance(data, float):
+        return round(data, 2)
+    if isinstance(data, dict):
+        return {key: _round(value) for key, value in data.items()}
+    if isinstance(data, list):
+        return [_round(value) for value in data]
     return data
+
+
+def _activity(data: dict[str, Any]) -> dict[str, Any]:
+    data["start_date"] = _iso(data["start_time"])
+    for key in ("avg_heart_rate", "max_heart_rate"):
+        if key in data:
+            data[key] = _heart_rate(data[key])
+    pace = _pace(data["sport"], data["total_distance"], data["total_timer_time"])
+    if pace:
+        data["avg_pace"] = pace
+    return data
+
+
+def _lap(lap: Lap, sport: str, first_start: int) -> dict[str, Any]:
+    data = lap.model_dump(mode="json", exclude={"id", "activity_id", "max_speed"})
+    data["start"] = lap.start_time - first_start
+    data["end"] = data["start"] + (lap.total_elapsed_time or lap.total_timer_time)
+    data["avg_speed"] = (
+        round(lap.total_distance / lap.total_timer_time * 3.6, 2)
+        if lap.total_timer_time > 0
+        else None
+    )
+    pace = _pace(sport, lap.total_distance, lap.total_timer_time)
+    if pace:
+        data["avg_pace"] = pace
+    for key in ("avg_heart_rate", "max_heart_rate"):
+        data[key] = _heart_rate(data[key])
+    return data
+
+
+def _zones(zones: Sequence[ZonePublic], type: str) -> dict[uuid.UUID, dict[str, Any]]:
+    """Describe the limits of each zone of one type, keyed by zone id."""
+    rows = sorted((z for z in zones if z.type == type), key=lambda z: z.index)
+    result: dict[uuid.UUID, dict[str, Any]] = {}
+    for i, zone in enumerate(rows):
+        last = i == len(rows) - 1
+        if type == "pace":
+            result[zone.id] = {
+                "zone": zone.index,
+                "slowest": f"{_clock(zone.max_value)}/km" if i else None,
+                "fastest": None if last else f"{_clock(rows[i + 1].max_value)}/km",
+            }
+        else:
+            result[zone.id] = {
+                "zone": zone.index,
+                "min": math.floor(rows[i - 1].max_value) + 1 if i else None,
+                "max": None
+                if last and i and type == "power"
+                else math.floor(zone.max_value),
+            }
+    return result
+
+
+def _own_activity(session: Session, user_id: str, activity_id: uuid.UUID) -> Activity:
+    activity = session.exec(
+        select(Activity).where(
+            Activity.id == activity_id,
+            Activity.user_id == user_id,
+            Activity.status == "created",
+        )
+    ).first()
+    if activity is None:
+        raise ToolError("Activity not found")
+    return activity
+
+
+def _date(value: str | None) -> str | None:
+    if value is None:
+        return None
+    try:
+        return datetime.date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ToolError(f"Invalid date: {value}") from None
 
 
 def _timestamp(value: str | None, tz: ZoneInfo | None) -> int | None:
@@ -134,7 +247,8 @@ def _tool(title: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
 @_tool("Get profile")
 def get_profile(ctx: Context, timezone: str | None = None) -> dict[str, Any]:
     """Get overall statistics: activity counts and distances per sport, yearly
-    totals, and the user's heart rate, pace and power zones.
+    totals, and the limits of the user's heart rate (bpm), pace and power (watts)
+    zones. A null limit means the zone is open-ended.
 
     Args:
         timezone: IANA timezone used to split years, e.g. "Europe/Paris".
@@ -143,7 +257,11 @@ def get_profile(ctx: Context, timezone: str | None = None) -> dict[str, Any]:
     tz = _timezone(timezone)
     with _session() as session:
         profile = ProfileService(session).get_user_profile(user_id, tz=tz)
-        return profile.model_dump(mode="json")
+    data = profile.model_dump(mode="json")
+    data["zones"] = {
+        type: list(_zones(profile.zones, type).values()) for type in ZONE_TYPES
+    }
+    return data
 
 
 @_tool("List activities")
@@ -157,6 +275,11 @@ def list_activities(
     perceived_effort: PerceivedEffortFilter | None = None,
     min_distance_km: float | None = None,
     max_distance_km: float | None = None,
+    min_duration_minutes: float | None = None,
+    max_duration_minutes: float | None = None,
+    min_tss: float | None = None,
+    max_tss: float | None = None,
+    achievements_only: bool = False,
     order_by: Literal[
         "start_time",
         "total_distance",
@@ -185,6 +308,11 @@ def list_activities(
             5 very hard), or "unrated" for activities without a rating.
         min_distance_km: Minimum distance in kilometers.
         max_distance_km: Maximum distance in kilometers.
+        min_duration_minutes: Minimum moving time in minutes.
+        max_duration_minutes: Maximum moving time in minutes.
+        min_tss: Minimum training stress score.
+        max_tss: Maximum training stress score.
+        achievements_only: Only activities with a personal or yearly best.
         order_by: Field to sort by.
         order: Sort direction.
         limit: Activities per page, 1 to 100.
@@ -207,11 +335,11 @@ def list_activities(
             start=_timestamp(start_date, tz),
             end=_timestamp(end_date, tz),
             previous_start=None,
-            min_duration=None,
-            max_duration=None,
-            min_tss=None,
-            max_tss=None,
-            achievements=False,
+            min_duration=min_duration_minutes,
+            max_duration=max_duration_minutes,
+            min_tss=min_tss,
+            max_tss=max_tss,
+            achievements=achievements_only,
             training=False,
             perceived_effort=perceived_effort,
             summary=True,
@@ -227,7 +355,7 @@ def list_activities(
         for a in result.activities
     ]
     data.pop("previous", None)
-    return data
+    return _round(data)
 
 
 @_tool("Get activity")
@@ -237,7 +365,8 @@ def get_activity(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
     watts over standard durations in seconds), achievements, and the user's
     previous bests for the same targets before this activity, for comparison.
     perceived_effort is the user's rating from 1 (very easy) to 5 (very hard),
-    or null for an unrated activity.
+    or null for an unrated activity. The start and end of a lap are seconds since
+    the start of the activity, as used by get_activity_streams.
 
     Args:
         activity_id: The activity id, as returned by list_activities.
@@ -248,9 +377,13 @@ def get_activity(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
             activity_id=activity_id, session=session, user_id=user_id
         )
         data = _activity(activity.model_dump(mode="json", exclude=DETAIL_EXCLUDE))
-    data["laps"] = [
-        lap.model_dump(mode="json", exclude={"id", "activity_id"})
-        for lap in sorted(activity.laps, key=lambda lap: lap.index)
+    laps = sorted(activity.laps, key=lambda lap: lap.index)
+    data["laps"] = [_lap(lap, activity.sport, laps[0].start_time) for lap in laps]
+    data["notifications"] = [
+        n.model_dump(
+            mode="json", exclude={"id", "activity_id", "message", "created_at"}
+        )
+        for n in activity.notifications
     ]
     data["best_efforts"] = [
         {"distance": p.distance, "time": p.time.total_seconds()}
@@ -264,6 +397,80 @@ def get_activity(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
     return data
 
 
+@_tool("Get activity streams")
+def get_activity_streams(
+    ctx: Context,
+    activity_id: uuid.UUID,
+    metrics: list[Metric] | None = None,
+    start: float | None = None,
+    end: float | None = None,
+    max_points: int = 150,
+) -> dict[str, Any]:
+    """Get how an activity evolved over time, for example to compare intervals.
+
+    Returns parallel lists: elapsed (seconds since the start, pauses included),
+    distance (meters), and one list per metric. Each point averages the samples
+    from its elapsed time to the next one. Metrics that were not recorded are left
+    out. Units: pace in min:sec per km, speed in km/h, power in watts, altitude in
+    meters, temperature in degrees Celsius. At most 500 samples are stored per
+    activity, so very short efforts may not be visible.
+
+    Args:
+        activity_id: The activity id, as returned by list_activities.
+        metrics: Metrics to return. By default all recorded ones, with pace for
+            running and speed for other sports.
+        start: Only samples from this elapsed time in seconds, e.g. a lap start.
+        end: Only samples before this elapsed time in seconds, e.g. a lap end.
+        max_points: Maximum number of points, 10 to 500.
+    """
+    user_id = _user_id(ctx)
+    with _session() as session:
+        activity = _own_activity(session, user_id, activity_id)
+        sport = activity.sport
+        trace = sorted(activity.tracepoints, key=lambda p: p.timestamp)
+    samples = [
+        (seconds, p)
+        for p in trace
+        if (seconds := (p.timestamp - trace[0].timestamp).total_seconds())
+        >= (start or 0)
+        and (end is None or seconds < end)
+    ]
+    size = math.ceil(len(samples) / max(10, min(max_points, 500))) or 1
+    buckets = [samples[i : i + size] for i in range(0, len(samples), size)]
+    if metrics is None:
+        skipped = "speed" if sport == "running" else "pace"
+        metrics = [m for m in get_args(Metric.__value__) if m != skipped]
+
+    data: dict[str, Any] = {
+        "sport": sport,
+        "elapsed": [bucket[0][0] for bucket in buckets],
+        "distance": [round(bucket[0][1].distance) for bucket in buckets],
+    }
+    for metric in metrics:
+        values = [_average(metric, [p for _, p in bucket]) for bucket in buckets]
+        if any(values):
+            data[metric] = values
+    return data
+
+
+def _average(metric: Metric, points: list[Tracepoint]) -> float | str | None:
+    field = "speed" if metric == "pace" else metric
+    values = [v for p in points if (v := getattr(p, field)) is not None]
+    if metric == "heart_rate":
+        values = [v for v in values if _heart_rate(v)]
+    elif metric == "cadence":
+        values = [v for v in values if v < 255]
+    elif metric == "altitude":
+        # -500 and values above 10000 m come from missing altitudes
+        values = [v for v in values if -500 < v < 10000]
+    if not values:
+        return None
+    mean = sum(values) / len(values)
+    if metric == "pace":
+        return _clock(3600 / mean) if mean >= 1 else None
+    return round(mean, 1) if metric in ("speed", "altitude") else round(mean)
+
+
 @_tool("Get FIT file")
 def get_fit_file(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
     """Get a link to download the original FIT file of one activity, as recorded
@@ -275,24 +482,16 @@ def get_fit_file(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
     """
     user_id = _user_id(ctx)
     with _session() as session:
-        activity = session.exec(
-            select(Activity).where(
-                Activity.id == activity_id,
-                Activity.user_id == user_id,
-                Activity.status == "created",
-            )
-        ).first()
-    if activity is None:
-        raise ToolError("Activity not found")
+        filename = _own_activity(session, user_id, activity_id).fit
     try:
-        url = get_storage_service().fit_download_url(activity.fit, FIT_URL_EXPIRES_IN)
+        url = get_storage_service().fit_download_url(filename, FIT_URL_EXPIRES_IN)
     except StorageServiceError as e:
         raise ToolError(str(e)) from None
     expires_at = datetime.datetime.now(datetime.UTC) + datetime.timedelta(
         seconds=FIT_URL_EXPIRES_IN
     )
     return {
-        "filename": activity.fit,
+        "filename": filename,
         "url": url,
         "expires_at": expires_at.isoformat(),
     }
@@ -300,8 +499,9 @@ def get_fit_file(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
 
 @_tool("Get activity zones")
 def get_activity_zones(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
-    """Get time spent (seconds) in each heart rate, pace and power zone during
-    one activity.
+    """Get time spent (seconds) in each heart rate (bpm), pace and power (watts)
+    zone during one activity, with the limits of each zone. A null limit means the
+    zone is open-ended; an empty list means the metric was not recorded.
 
     Args:
         activity_id: The activity id, as returned by list_activities.
@@ -311,7 +511,19 @@ def get_activity_zones(ctx: Context, activity_id: uuid.UUID) -> dict[str, Any]:
         zones = read_activity_zones(
             activity_id=activity_id, session=session, user_id=user_id
         )
-        return zones.model_dump(mode="json")
+    result: dict[str, Any] = {}
+    for type, rows in (
+        ("heart_rate", zones.heart_rate),
+        ("pace", zones.pace),
+        ("power", zones.power),
+    ):
+        times = {row.zone_id: row.time_in_zone for row in rows}
+        result[type] = [
+            {**zone, "time_in_zone": round(times.get(zone_id, 0))}
+            for zone_id, zone in _zones(zones.configured, type).items()
+            if times
+        ]
+    return result
 
 
 @_tool("Get best performances")
@@ -394,27 +606,49 @@ def get_fitness(
     weeks = math.ceil(days / 7)
     with _session() as session:
         data = calculate_fitness_and_weekly_data(session, user_id, tz=tz)
-    return {
-        "scores": data["scores"][-days:],
-        **{
-            key: data[key][-weeks:]
-            for key in (
-                "weekly_tss",
-                "weekly_running",
-                "weekly_cycling",
-                "weekly_swimming",
-            )
-        },
-    }
+    return _round(
+        {
+            "scores": data["scores"][-days:],
+            **{
+                key: data[key][-weeks:]
+                for key in (
+                    "weekly_tss",
+                    "weekly_running",
+                    "weekly_cycling",
+                    "weekly_swimming",
+                )
+            },
+        }
+    )
 
 
 @_tool("Get FTP history")
-def get_ftp_history(ctx: Context) -> list[dict[str, Any]]:
-    """Get the estimated cycling FTP (functional threshold power, watts) over the
-    past five years."""
+def get_ftp_history(
+    ctx: Context, start_date: str | None = None, end_date: str | None = None
+) -> list[dict[str, Any]]:
+    """Get changes of the estimated cycling FTP (functional threshold power, watts)
+    over the past five years, oldest first. Each value applies until the next
+    entry; the last one is the FTP at the end of the period.
+
+    Args:
+        start_date: Only from this date, e.g. "2026-01-01". The first entry is then
+            the FTP already in effect on that date, if there is one.
+        end_date: Only up to and including this date.
+    """
     user_id = _user_id(ctx)
+    start, end = _date(start_date), _date(end_date)
     with _session() as session:
-        return get_ftp_data(session, user_id)
+        records = get_ftp_data(session, user_id)
+    changes: list[dict[str, Any]] = []
+    for record in records:
+        if end and record["date"] > end:
+            break
+        if changes and changes[-1]["ftp"] == record["ftp"]:
+            continue
+        if start and record["date"] <= start:
+            changes.clear()
+        changes.append(record)
+    return changes
 
 
 @_tool("Get weekly summaries")
@@ -430,12 +664,15 @@ def get_weekly_summaries(
     """
     user_id = _user_id(ctx)
     with _session() as session:
-        return read_weeks(
+        data = read_weeks(
             session=session,
             user_id=user_id,
             offset=max(0, offset),
             limit=max(1, min(limit, 52)),
         ).model_dump(mode="json")
+    for week in data["weeks"]:
+        week["activities"] = [_activity(a) for a in week["activities"]]
+    return _round(data)
 
 
 class _MCPEndpoint:

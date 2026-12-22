@@ -32,7 +32,8 @@ def estimate_running_tss(
         return None
     if not threshold_hr or threshold_hr <= 0:
         return None
-    if not activity.avg_heart_rate or activity.avg_heart_rate <= 0:
+    # FIT files use 255 for a missing heart rate
+    if not activity.avg_heart_rate or not 0 < activity.avg_heart_rate < 255:
         return None
     if not activity.total_timer_time or activity.total_timer_time <= 0:
         return None

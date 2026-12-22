@@ -1,10 +1,11 @@
+import datetime
 import uuid
 from pathlib import Path
 
 import pytest
-from api.model import Activity, SQLModel, User, Zone
+from api.model import Activity, Ftp, SQLModel, User, Zone
 from api.services.bulk_operations import BulkOperationService
-from sqlmodel import Session, create_engine, select
+from sqlmodel import Session, col, create_engine, select
 from sqlmodel.pool import StaticPool
 
 
@@ -482,3 +483,26 @@ def test_recompute_activities_activity_id_not_found(session, bulk_service, test_
     result = bulk_service.recompute_activities(activity_id=str(random_id))
 
     assert result.total_count == 0
+
+
+def test_update_zones_saves_power_zones_from_latest_ftp(
+    session, bulk_service, test_user
+):
+    activity, _, _ = bulk_service.fit_file_service.read_fit_file(
+        str(Path(__file__).parents[1] / "data" / "swim.fit")
+    )
+    activity.user_id = test_user.id
+    activity.start_time = int(datetime.datetime.now().timestamp())
+    session.add(activity)
+    for year, ftp in ((2025, 300), (2026, 200)):
+        session.add(Ftp(user_id=test_user.id, date=datetime.date(year, 1, 1), ftp=ftp))
+    bulk_service.zone_service.create_default_zones(test_user.id)
+    session.commit()
+
+    bulk_service.update_zones()
+    session.rollback()
+
+    zones = session.exec(
+        select(Zone).where(Zone.type == "power").order_by(col(Zone.index))
+    ).all()
+    assert [z.max_value for z in zones] == pytest.approx([110, 150, 180, 210, 240])
