@@ -416,6 +416,18 @@ describe("API", () => {
     });
   });
 
+  it("requests local training days for the selected year and sport", async () => {
+    const days = [{ date: "2024-02-29", count: 2, duration: 5400, distance: 15000, tss: 75, tss_count: 1 }];
+    mockedAxios.get.mockResolvedValue({ data: days });
+    expect(await api.fetchTrainingDays(2024, "Europe/Paris", "running")).toEqual(days);
+    expect(mockedAxios.get).toHaveBeenCalledWith(
+      "/profile/consistency/?year=2024&timezone=Europe%2FParis&sport=running",
+      expect.anything(),
+    );
+    await api.fetchTrainingDays(2024, "UTC");
+    expect(mockedAxios.get).toHaveBeenCalledWith("/profile/consistency/?year=2024&timezone=UTC", expect.anything());
+  });
+
   describe("fetchProfile", () => {
     it("encodes the local timezone for yearly totals", async () => {
       mockedAxios.get.mockResolvedValue({ data: createMockProfile() });

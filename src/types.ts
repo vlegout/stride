@@ -227,6 +227,17 @@ export const Zone = type({
 });
 export type Zone = typeof Zone.infer;
 
+export const TrainingDay = type({
+  date: "string",
+  count: "number",
+  duration: "number",
+  distance: "number",
+  tss: "number",
+  tss_count: "number",
+});
+export type TrainingDay = typeof TrainingDay.infer;
+export const TrainingDays = TrainingDay.array();
+
 export const Profile = type({
   n_activities: "number",
   run_n_activities: "number",

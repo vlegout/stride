@@ -438,6 +438,15 @@ class WeeksStatistics(BaseModel):
     statistics: list[Statistic]
 
 
+class TrainingDay(BaseModel):
+    date: datetime.date
+    count: int = 0
+    duration: float = 0
+    distance: float = 0
+    tss: float = 0
+    tss_count: int = 0
+
+
 class Profile(BaseModel):
     n_activities: int = 0
     run_n_activities: int = 0

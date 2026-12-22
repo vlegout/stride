@@ -11,6 +11,7 @@ import { fetchProfile } from "../api";
 import { useAuthStore } from "../store";
 import type { Profile as ProfileData, Sport, User } from "../types";
 import QueryBoundary from "../components/QueryBoundary";
+import TrainingConsistency from "../components/TrainingConsistency";
 import ZoneTables from "../components/ZoneTables";
 import YearlyHistory, { distance, count } from "../components/YearlyHistory";
 import { panel, row, scoreColors, scoreLabels, sportKeys } from "../components/fitness";
@@ -162,6 +163,7 @@ export default function Profile() {
         {(data) => (
           <>
             <Overview data={data} user={user} sports={sports} />
+            {data.n_activities > 0 && <TrainingConsistency years={data.years} sports={sports} zone={zone} />}
             <Box
               sx={{
                 display: "grid",
