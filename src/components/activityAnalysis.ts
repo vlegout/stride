@@ -33,9 +33,7 @@ export function splits(laps: Lap[], activity?: Activity) {
   const trace = activity?.tracepoints ?? [];
   const times = elapsed(trace);
   const distances = trace.map((p) => p.distance);
-  const heights = trace.map((p) =>
-    p.altitude != null && p.altitude < 10000 && p.altitude !== -500 ? p.altitude : NaN,
-  );
+  const heights = trace.map((p) => p.altitude ?? NaN);
   const elevation = (a: number, b: number) => {
     const delta = interpolate(times, heights, b) - interpolate(times, heights, a);
     return Number.isFinite(delta) ? Math.round(delta) : null;
@@ -84,8 +82,9 @@ export function splits(laps: Lap[], activity?: Activity) {
       measured = 0;
     for (let i = 0; i < times.length - 1; i++) {
       const dt = Math.min(end, times[i + 1]) - Math.max(start, times[i]);
-      if (dt > 0 && trace[i].heart_rate > 0) {
-        beats += trace[i].heart_rate * dt;
+      const bpm = trace[i].heart_rate;
+      if (dt > 0 && bpm != null) {
+        beats += bpm * dt;
         measured += dt;
       }
     }

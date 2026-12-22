@@ -89,3 +89,43 @@ test("inspect activity charts, switch splits and follow a zone back to the route
   await expect(charts.locator("path[stroke='#f45715']")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("open a run without heart rate or altitude and still inspect pace and laps", async ({ page }) => {
+  const run = createMockActivity({
+    avg_heart_rate: 255,
+    max_heart_rate: 255,
+    laps: [0, 1].map((index) => ({
+      index,
+      start_time: index * 300,
+      total_timer_time: 300,
+      total_elapsed_time: 300,
+      total_distance: 1000,
+      avg_heart_rate: null,
+      max_heart_rate: null,
+      max_speed: 14,
+    })),
+    tracepoints: [null, 255, 0].map((heart_rate, i) => ({
+      timestamp: new Date(i * 300000).toISOString(),
+      distance: i * 1000,
+      speed: 12,
+      heart_rate,
+      altitude: null,
+      power: null,
+      cadence: null,
+      temperature: null,
+    })),
+    total_timer_time: 600,
+    total_elapsed_time: 600,
+    total_distance: 2000,
+  });
+  await page.route(`**/activities/${run.id}/`, (r) => r.fulfill({ json: run }));
+  await page.route(`**/activities/${run.id}/zones/`, (r) => r.fulfill({ json: {} }));
+  await page.goto(`/activities/${run.id}`);
+  await expect(page.getByRole("heading", { name: run.title })).toBeVisible();
+  await expect(page.getByText("Avg heart rate", { exact: true }).locator("..")).toContainText("—");
+  const charts = page.getByRole("region", { name: "Activity analysis" });
+  await expect(charts.getByRole("img", { name: /Pace/ })).toBeVisible();
+  await expect(charts.getByRole("button", { name: /Heart rate|Altitude|Elevation overlay/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Splits" })).toBeVisible();
+  await expect(page.getByText(/255 bpm/)).toHaveCount(0);
+});

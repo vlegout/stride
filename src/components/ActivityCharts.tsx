@@ -84,15 +84,17 @@ function series(chart: ProcessedChartData, activity: Activity | undefined, times
     {
       title: "Heart rate",
       unit: "bpm",
-      data: chart.hrData.map((v) => (v > 0 ? v : NaN)),
+      data: chart.hrData,
       color: "#c44254",
       avg: activity?.avg_heart_rate,
     },
     { title: "Power", unit: "W", data: chart.powerData, color: "#7650b0", avg: activity?.avg_power },
-    { title: "Altitude", unit: "m", data: chart.altitudeData.map((v) => (v === -500 ? NaN : v)), color: "#407765" },
+    { title: "Altitude", unit: "m", data: chart.altitudeData, color: "#407765" },
     { title: "Cadence", unit: "rpm", data: chart.cadenceData, color: "#a45919", avg: activity?.avg_cadence },
     { title: "Temperature", unit: "°C", data: chart.temperatureData, color: "#117982", avg: activity?.avg_temperature },
-  ].filter((c) => hasValidData(c.data) || c.data.some((v) => v < 0));
+  ].filter((c) =>
+    c.title === "Altitude" ? c.data.some(Number.isFinite) : hasValidData(c.data) || c.data.some((v) => v < 0),
+  );
   if (activity?.sport === "cycling")
     metrics.sort(
       (a, b) =>

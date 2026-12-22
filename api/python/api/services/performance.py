@@ -3,6 +3,7 @@ import itertools
 import uuid
 
 from api.model import Activity, Performance, PerformancePower, Tracepoint
+from api.sensors import altitude, heart_rate
 from api.utils import (
     DISTANCE_1KM,
     DISTANCE_1MILE,
@@ -21,10 +22,8 @@ def effort_details(
 ) -> dict[str, float | None]:
     first, last = points[start], points[end]
     samples = points[start : end + 1]
-    hr = [p.heart_rate for p in samples if p.heart_rate and p.heart_rate > 0]
-    heights = [
-        p.altitude for p in samples if p.altitude is not None and p.altitude < 10000
-    ]
+    hr = [v for p in samples if (v := heart_rate(p.heart_rate)) is not None]
+    heights = [h for p in samples if (h := altitude(p.altitude)) is not None]
     return {
         "start": (first.timestamp - points[0].timestamp).total_seconds(),
         "end": (last.timestamp - points[0].timestamp).total_seconds(),

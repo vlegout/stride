@@ -29,6 +29,10 @@ export const ActivitiesQueryParams = type({
 });
 export type ActivitiesQueryParams = typeof ActivitiesQueryParams.infer;
 
+// Older FIT imports can still carry invalid readings, including in stored efforts.
+const HeartRate = type("number | null").pipe((v) => (v != null && v > 0 && v < 255 ? v : null));
+const Altitude = type("number | null").pipe((v) => (v != null && v > -500 && v < 10000 ? v : null));
+
 export const Effort = type({
   start: "number",
   end: "number",
@@ -38,7 +42,7 @@ export const Effort = type({
   start_lon: "number | null",
   end_lat: "number | null",
   end_lon: "number | null",
-  heart_rate: "number | null",
+  heart_rate: HeartRate,
   ascent: "number | null",
 });
 export type Effort = typeof Effort.infer;
@@ -79,8 +83,8 @@ export const Lap = type({
   total_elapsed_time: "number",
   total_timer_time: "number",
   total_distance: "number",
-  max_heart_rate: "number",
-  avg_heart_rate: "number",
+  max_heart_rate: HeartRate,
+  avg_heart_rate: HeartRate,
   max_speed: "number | null",
 });
 export type Lap = typeof Lap.infer;
@@ -90,11 +94,11 @@ export const TracePoint = type({
   "lon?": "number | null",
   timestamp: "string",
   distance: "number",
-  heart_rate: "number",
+  heart_rate: HeartRate,
   speed: "number",
   cadence: "number | null",
   power: "number | null",
-  altitude: "number?",
+  altitude: Altitude.optional(),
   temperature: "number | null",
 });
 export type TracePoint = typeof TracePoint.infer;
@@ -125,8 +129,8 @@ export const Activity = type({
 
   avg_speed: "number | null",
 
-  avg_heart_rate: "number | null",
-  max_heart_rate: "number | null",
+  avg_heart_rate: HeartRate,
+  max_heart_rate: HeartRate,
 
   avg_cadence: "number | null",
   max_cadence: "number | null",
@@ -341,7 +345,7 @@ export const WeeklyActivitySummary = type({
   total_distance: "number",
   total_timer_time: "number",
   avg_speed: "number | null",
-  avg_heart_rate: "number | null",
+  avg_heart_rate: HeartRate,
   avg_power: "number | null",
   race: "boolean",
 });

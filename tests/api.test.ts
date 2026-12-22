@@ -245,6 +245,43 @@ describe("API", () => {
   });
 
   describe("fetchActivity", () => {
+    it("accepts nullable sensors and normalizes legacy FIT values without losing valid measurements", async () => {
+      const samples = [null, 0, 255, 128, 154].map((heart_rate, i) => ({
+        heart_rate,
+        altitude: [null, -500, 12607, 0, -12][i],
+        distance: i * 10,
+        speed: 10,
+        timestamp: new Date(i * 1000).toISOString(),
+        cadence: null,
+        power: null,
+        temperature: null,
+      }));
+      const run = createMockActivity({
+        avg_heart_rate: 255,
+        max_heart_rate: 0,
+        tracepoints: samples,
+        laps: [
+          {
+            index: 0,
+            start_time: 1,
+            total_distance: 40,
+            total_elapsed_time: 4,
+            total_timer_time: 4,
+            avg_heart_rate: null,
+            max_heart_rate: 255,
+            max_speed: 10,
+          },
+        ],
+      });
+      mockedAxios.get.mockResolvedValue({ data: run });
+      const result = await api.fetchActivity(run.id);
+      expect(result.avg_heart_rate).toBeNull();
+      expect(result.max_heart_rate).toBeNull();
+      expect(result.laps?.[0]).toMatchObject({ avg_heart_rate: null, max_heart_rate: null });
+      expect(result.tracepoints?.map((p) => p.heart_rate)).toEqual([null, null, null, 128, 154]);
+      expect(result.tracepoints?.map((p) => p.altitude)).toEqual([null, null, null, 0, -12]);
+    });
+
     it("should fetch single activity by id", async () => {
       const mockActivity = createMockActivity();
       mockedAxios.get.mockResolvedValue({ data: mockActivity });

@@ -72,11 +72,8 @@ export const processTracePointData = (tracePoints: TracePoint[]): ProcessedChart
     labels: useTime ? safeTracePoints.map((point) => (Date.parse(point.timestamp) - start) / 60000) : labels,
     ...(useTime && { xUnit: "min" }),
     speedData: safeTracePoints.map((point: TracePoint) => point?.speed ?? 0),
-    hrData: safeTracePoints.map((point: TracePoint) => point?.heart_rate ?? 0),
-    altitudeData: safeTracePoints.map((point: TracePoint) => {
-      const altitude = point?.altitude ?? 0;
-      return altitude > 10000 ? NaN : altitude;
-    }),
+    hrData: safeTracePoints.map((point) => point?.heart_rate ?? NaN),
+    altitudeData: safeTracePoints.map((point) => point?.altitude ?? NaN),
     cadenceData: safeTracePoints.map((point: TracePoint) => point?.cadence ?? 0),
     powerData: safeTracePoints.map((point: TracePoint) => point?.power ?? 0),
     temperatureData: safeTracePoints.map((point: TracePoint) => point?.temperature ?? 0),

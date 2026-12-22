@@ -247,9 +247,11 @@ def read_activities(
         query = query.offset((page - 1) * limit).limit(limit)
 
     order_column = col(getattr(Activity, order_by))
-    # FIT files use 255 for a missing heart rate
+    # Older imports can store a missing heart rate as 0 or 255.
     order_value = (
-        func.nullif(order_column, 255) if order_by == "avg_heart_rate" else order_column
+        func.nullif(func.nullif(order_column, 255), 0)
+        if order_by == "avg_heart_rate"
+        else order_column
     )
     ordering = order_value.asc() if order == "asc" else order_value.desc()
     query = query.order_by(ordering.nulls_last(), col(Activity.id))

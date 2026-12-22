@@ -8,6 +8,8 @@ from pydantic import Field as PydanticField
 from sqlalchemy import JSON, CheckConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
+from api.sensors import Altitude, HeartRate, SummaryHeartRate
+
 
 class Sport(StrEnum):
     running = "running"
@@ -136,8 +138,8 @@ class ActivityBase(SQLModel):
 
     avg_speed: float | None = None
 
-    avg_heart_rate: float | None = None
-    max_heart_rate: float | None = None
+    avg_heart_rate: SummaryHeartRate = None
+    max_heart_rate: SummaryHeartRate = None
 
     avg_cadence: int | None = None
     max_cadence: int | None = None
@@ -253,8 +255,8 @@ class LapBase(SQLModel):
     total_timer_time: float
     total_distance: float
     max_speed: float | None = None
-    max_heart_rate: int | None = None
-    avg_heart_rate: int | None = None
+    max_heart_rate: HeartRate = None
+    avg_heart_rate: HeartRate = None
 
 
 class Lap(LapBase, table=True):
@@ -321,11 +323,11 @@ class TracepointBase(SQLModel):
     lon: float | None = None
     timestamp: datetime.datetime
     distance: float
-    heart_rate: int | None
+    heart_rate: HeartRate
     speed: float
     cadence: int | None = None
     power: int | None = None
-    altitude: float | None = None
+    altitude: Altitude = None
     temperature: int | None = None
 
 
@@ -492,7 +494,7 @@ class WeeklyActivitySummary(BaseModel):
     total_distance: float
     total_timer_time: float
     avg_speed: float | None = None
-    avg_heart_rate: float | None = None
+    avg_heart_rate: SummaryHeartRate = None
     avg_power: float | None = None
     race: bool
     perceived_effort: int | None = None
