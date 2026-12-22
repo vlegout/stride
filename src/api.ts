@@ -17,6 +17,8 @@ import type {
   HeatmapResponse,
   PowerProfileResponse,
   Profile,
+  Sport,
+  TrainingDay,
   User,
   UserCreate,
   UserUpdate,
@@ -36,6 +38,7 @@ import {
   HeatmapResponse as HeatmapResponseValidator,
   PowerProfileResponse as PowerProfileResponseValidator,
   Profile as ProfileValidator,
+  TrainingDays,
   User as UserValidator,
   GoogleAuthResponse as GoogleAuthResponseValidator,
   WeeksResponse as WeeksResponseValidator,
@@ -168,6 +171,13 @@ export async function fetchProfile(timezone?: string): Promise<Profile> {
   const params = timezone ? new URLSearchParams({ timezone }) : null;
   const data = await apiCall(params ? `/profile/?${params}` : "/profile/");
   return validateResponse(data, ProfileValidator, "fetchProfile");
+}
+
+export async function fetchTrainingDays(year: number, timezone: string, sport?: Sport): Promise<TrainingDay[]> {
+  const params = new URLSearchParams({ year: String(year), timezone });
+  if (sport) params.set("sport", sport);
+  const data = await apiCall(`/profile/consistency/?${params}`);
+  return validateResponse(data, TrainingDays, "fetchTrainingDays");
 }
 
 export async function fetchWeeks(offset = 0, limit = 5): Promise<WeeksResponse> {

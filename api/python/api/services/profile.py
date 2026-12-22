@@ -3,7 +3,16 @@ from zoneinfo import ZoneInfo
 
 from sqlmodel import Session, col, select, text
 
-from api.model import Profile, Statistic, YearsStatistics, Zone, ZonePublic
+from api.model import (
+    Activity,
+    Profile,
+    Sport,
+    Statistic,
+    TrainingDay,
+    YearsStatistics,
+    Zone,
+    ZonePublic,
+)
 
 STATISTICS_START_YEAR = 2013
 
@@ -13,6 +22,41 @@ type YearlyStats = dict[int, dict[str, dict[str, int | float]]]
 class ProfileService:
     def __init__(self, session: Session):
         self.session = session
+
+    def training_days(
+        self, user_id: str, year: int, tz: ZoneInfo, sport: Sport | None
+    ) -> list[TrainingDay]:
+        start = datetime.datetime(year, 1, 1, tzinfo=tz)
+        stop = start.replace(year=year + 1)
+        query = select(
+            Activity.start_time,
+            Activity.total_timer_time,
+            Activity.total_distance,
+            Activity.training_stress_score,
+        ).where(
+            Activity.user_id == user_id,
+            Activity.status == "created",
+            Activity.start_time >= int(start.timestamp()),
+            Activity.start_time < int(stop.timestamp()),
+        )
+        if sport is not None:
+            query = query.where(Activity.sport == sport.value)
+
+        days: dict[datetime.date, TrainingDay] = {}
+        for timestamp, duration, distance, tss in self.session.exec(
+            query.order_by(col(Activity.start_time))
+        ):
+            date = datetime.datetime.fromtimestamp(timestamp, tz).date()
+            if date not in days:
+                days[date] = TrainingDay(date=date)
+            day = days[date]
+            day.count += 1
+            day.duration += duration
+            day.distance += distance
+            if tss is not None:
+                day.tss += tss
+                day.tss_count += 1
+        return list(days.values())
 
     def get_user_profile(self, user_id: str, *, tz: ZoneInfo | None = None) -> Profile:
         current_date = datetime.datetime.now(tz)

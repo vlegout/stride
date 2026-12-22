@@ -257,6 +257,10 @@ class TestApp(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)  # Should fail auth first
 
+    def test_training_days_require_auth(self):
+        response = self.client.get("/profile/consistency/?year=2024")
+        self.assertEqual(response.status_code, 401)
+
     def test_profile_endpoint_requires_auth(self):
         """Test profile endpoint requires authentication"""
         response = self.client.get("/profile/")
@@ -1156,6 +1160,84 @@ class TestUpdateActivity(_AuthenticatedTestCase):
             headers=self.auth_headers,
         )
         self.assertEqual(response.status_code, 404)
+
+
+class TestTrainingDays(_AuthenticatedTestCase):
+    def test_local_dates_totals_and_filtering(self):
+        engine = create_engine(
+            "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+        )
+        self.addCleanup(engine.dispose)
+        SQLModel.metadata.create_all(engine)
+        session = Session(engine)
+        self.addCleanup(session.close)
+        app.dependency_overrides[get_session] = lambda: session
+
+        def workout(at, **kwargs):
+            return _make_activity(
+                start_time=int(datetime.datetime.fromisoformat(at).timestamp()),
+                **kwargs,
+            )
+
+        session.add_all(
+            [
+                workout("2023-12-31T22:59:59Z"),
+                workout(
+                    "2023-12-31T23:00:00Z", total_distance=5000, training_stress_score=0
+                ),
+                workout(
+                    "2024-01-01T22:59:59Z",
+                    sport="cycling",
+                    total_distance=10000,
+                    training_stress_score=None,
+                ),
+                workout("2024-02-29T10:00:00Z", training_stress_score=34.5),
+                workout("2024-03-31T22:30:00Z", training_stress_score=None),
+                workout("2024-04-04T10:00:00Z", status="deleted"),
+                workout("2024-04-04T10:00:00Z", user_id="someone-else"),
+                workout("2024-12-31T23:00:00Z"),
+            ]
+        )
+        session.commit()
+        path = "/profile/consistency/?year=2024&timezone=Europe%2FParis"
+        response = self.client.get(path, headers=self.auth_headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        days = response.json()
+        self.assertEqual(
+            [d["date"] for d in days], ["2024-01-01", "2024-02-29", "2024-04-01"]
+        )
+        self.assertEqual(
+            days[0],
+            {
+                "date": "2024-01-01",
+                "count": 2,
+                "duration": 7200,
+                "distance": 15000,
+                "tss": 0,
+                "tss_count": 1,
+            },
+        )
+        self.assertEqual(days[1]["tss"], 34.5)
+        self.assertEqual(days[2]["tss_count"], 0)
+        cycling = self.client.get(
+            path + "&sport=cycling", headers=self.auth_headers
+        ).json()
+        self.assertEqual([d["distance"] for d in cycling], [10000])
+        self.assertEqual(
+            self.client.get(path + "&sport=swimming", headers=self.auth_headers).json(),
+            [],
+        )
+
+    def test_invalid_calendar_filters(self):
+        for params in (
+            "year=9999",
+            "year=2024&sport=invalid",
+            "year=2024&timezone=Invalid",
+        ):
+            response = self.client.get(
+                f"/profile/consistency/?{params}", headers=self.auth_headers
+            )
+            self.assertEqual(response.status_code, 422)
 
 
 class TestReadProfile(_AuthenticatedTestCase):

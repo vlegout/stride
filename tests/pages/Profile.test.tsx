@@ -2,12 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter } from "react-router-dom";
+import { buildCalendar } from "../../src/components/consistency";
 import Profile from "../../src/pages/Profile";
 import * as api from "../../src/api";
 import { useAuthStore } from "../../src/store";
 import { createMockProfile, createMockUser } from "../mocks/apiMocks";
 
-vi.mock("../../src/api", () => ({ fetchProfile: vi.fn() }));
+vi.mock("../../src/api", () => ({ fetchProfile: vi.fn(), fetchTrainingDays: vi.fn() }));
 
 function renderProfile(search = "") {
   window.history.replaceState(null, "", `/profile${search}`);
@@ -27,9 +28,62 @@ describe("Profile", () => {
     vi.clearAllMocks();
     useAuthStore.setState({ user: createMockUser() });
     vi.mocked(api.fetchProfile).mockResolvedValue(createMockProfile());
+    vi.mocked(api.fetchTrainingDays).mockResolvedValue([]);
   });
 
   afterEach(() => cleanup());
+
+  it("counts local training dates, resets streaks after rest and ignores future workouts", () => {
+    const day = { count: 2, duration: 1800, distance: 5000, tss: 0, tss_count: 1 };
+    const dates = ["2024-02-28", "2024-02-29", "2024-03-01", "2024-03-03", "2024-03-05"];
+    const calendar = buildCalendar(
+      2024,
+      "2024-03-04",
+      dates.map((date) => ({ ...day, date })),
+    );
+    expect(calendar).toMatchObject({
+      active: 4,
+      rest: 59,
+      longest: 3,
+      total: { count: 8, tss_count: 4, duration: 7200, distance: 20000 },
+    });
+    expect(calendar.months[1].sum.duration).toBe(3600);
+    expect(calendar.months[1].days[28]).toMatchObject({ date: "2024-02-29", weekday: 4 });
+    expect(buildCalendar(2023, "2024-01-01", []).rest).toBe(365);
+    expect(buildCalendar(2024, "2024-01-01", [{ ...day, date: "2024-01-01" }])).toMatchObject({ rest: 0, active: 1 });
+  });
+
+  it("opens a day, changes metrics locally, and distinguishes missing load from zero", async () => {
+    const day = { count: 1, duration: 1800, distance: 5000, tss: 0, tss_count: 1 };
+    vi.mocked(api.fetchTrainingDays).mockResolvedValue([
+      { ...day, date: "2024-02-29" },
+      { ...day, date: "2024-03-01", count: 2, tss_count: 0 },
+    ]);
+    renderProfile("?year=2024&heatSport=running&metric=activities");
+    const calendar = within(await screen.findByRole("region", { name: "Training consistency" }));
+    const march = await calendar.findByRole("link", { name: /2 activities/ });
+    expect(march).toHaveAttribute("href", "/activities?view=list&from=2024-03-01&to=2024-03-01&sport=running");
+    expect(march).toHaveAttribute("tabindex", "0");
+    fireEvent.keyDown(march, { key: "ArrowLeft" });
+    expect(calendar.getByRole("link", { name: /0 TSS/ })).toHaveFocus();
+    expect(calendar.getByText("2 days")).toBeInTheDocument();
+    fireEvent.click(calendar.getByRole("button", { name: "Distance" }));
+    expect(calendar.getByText("10.00 km")).toBeInTheDocument();
+    fireEvent.click(calendar.getByRole("button", { name: "Training load" }));
+    expect(calendar.getByText(/No load data for 2 of 3/)).toBeInTheDocument();
+    expect(march.style.background).not.toBe(calendar.getByRole("link", { name: /0 TSS/ }).style.background);
+    expect(api.fetchTrainingDays).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toContain("metric=activities");
+  });
+
+  it("retries the calendar independently of profile totals", async () => {
+    vi.mocked(api.fetchTrainingDays).mockRejectedValueOnce(new Error("offline"));
+    renderProfile("?year=2024");
+    expect(await screen.findByText(/load training days/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText(/No activities in 2024/)).toBeInTheDocument();
+    expect(api.fetchProfile).toHaveBeenCalledTimes(1);
+  });
 
   it("renders a loading indicator", () => {
     vi.mocked(api.fetchProfile).mockImplementationOnce(() => new Promise(() => undefined));
