@@ -452,7 +452,7 @@ class TestZoneService:
             ),
         ]
 
-        result = service._calculate_heart_rate_zones(zones, tracepoints)
+        result = service.calculate_heart_rate_zones(zones, tracepoints)
 
         assert len(result) <= 1
 
@@ -490,7 +490,7 @@ class TestZoneService:
             ),
         ]
 
-        result = service._calculate_pace_zones(zones, tracepoints)
+        result = service.calculate_pace_zones(zones, tracepoints)
 
         assert len(result) <= 1
 
@@ -541,6 +541,62 @@ class TestZoneService:
             ),
         ]
 
-        result = service._calculate_power_zones(zones, tracepoints)
+        result = service.calculate_power_zones(zones, tracepoints)
 
         assert len(result) <= 1
+
+    def test_calculate_heart_rate_zones_assigns_to_correct_zone(self, service):
+        zone1 = Zone(
+            id=uuid.uuid4(),
+            user_id="test-user",
+            type="heart_rate",
+            index=1,
+            max_value=120.0,
+        )
+        zone2 = Zone(
+            id=uuid.uuid4(),
+            user_id="test-user",
+            type="heart_rate",
+            index=2,
+            max_value=140.0,
+        )
+        zones = [zone1, zone2]
+
+        tracepoints = [
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=uuid.uuid4(),
+                lat=0.0,
+                lon=0.0,
+                timestamp=datetime.datetime.fromtimestamp(0),
+                distance=0,
+                heart_rate=110,
+                speed=0.0,
+            ),
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=uuid.uuid4(),
+                lat=0.0,
+                lon=0.0,
+                timestamp=datetime.datetime.fromtimestamp(60),
+                distance=200,
+                heart_rate=130,
+                speed=0.0,
+            ),
+            Tracepoint(
+                id=uuid.uuid4(),
+                activity_id=uuid.uuid4(),
+                lat=0.0,
+                lon=0.0,
+                timestamp=datetime.datetime.fromtimestamp(120),
+                distance=400,
+                heart_rate=130,
+                speed=0.0,
+            ),
+        ]
+
+        result = service.calculate_heart_rate_zones(zones, tracepoints)
+        assert zone1.id in result
+        assert zone2.id in result
+        assert result[zone1.id] == 60.0
+        assert result[zone2.id] == 60.0

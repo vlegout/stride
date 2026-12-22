@@ -14,7 +14,8 @@ from api.services.heatmap import HeatmapService
 from api.services.location import LocationService
 from api.services.performance import PerformanceService
 from api.services.storage import StorageService
-from api.utils import MAX_TRACEPOINTS_FOR_RESPONSE, calculate_activity_zone_data
+from api.services.zone import ZoneService
+from api.utils import MAX_TRACEPOINTS_FOR_RESPONSE
 
 NB_CPUS = 2
 
@@ -56,7 +57,7 @@ def process_file(input_file: str) -> None:
 
     session.commit()
 
-    calculate_activity_zone_data(session, activity, original_tracepoints)
+    ZoneService(session).calculate_activity_zones(activity, original_tracepoints)
     session.commit()
 
 

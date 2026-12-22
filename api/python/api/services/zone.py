@@ -78,7 +78,7 @@ class ZoneService:
         power_zones = [z for z in user_zones if z.type == "power"]
 
         if heart_rate_zones and any(tp.heart_rate for tp in tracepoints):
-            zone_data = self._calculate_heart_rate_zones(heart_rate_zones, tracepoints)
+            zone_data = self.calculate_heart_rate_zones(heart_rate_zones, tracepoints)
             for zone_id, time_in_zone in zone_data.items():
                 if time_in_zone > 0:
                     activity_zone_hr = ActivityZoneHeartRate(
@@ -89,7 +89,7 @@ class ZoneService:
                     self.session.add(activity_zone_hr)
 
         if pace_zones and activity.sport == "running":
-            zone_data = self._calculate_pace_zones(pace_zones, tracepoints)
+            zone_data = self.calculate_pace_zones(pace_zones, tracepoints)
             for zone_id, time_in_zone in zone_data.items():
                 if time_in_zone > 0:
                     activity_zone_pace = ActivityZonePace(
@@ -104,7 +104,7 @@ class ZoneService:
             and activity.sport == "cycling"
             and any(tp.power for tp in tracepoints)
         ):
-            zone_data = self._calculate_power_zones(power_zones, tracepoints)
+            zone_data = self.calculate_power_zones(power_zones, tracepoints)
             for zone_id, time_in_zone in zone_data.items():
                 if time_in_zone > 0:
                     activity_zone_power = ActivityZonePower(
@@ -294,7 +294,7 @@ class ZoneService:
             )
             self.session.add(zone)
 
-    def _calculate_heart_rate_zones(
+    def calculate_heart_rate_zones(
         self, zones: list[Zone], tracepoints: list[Tracepoint]
     ) -> dict[uuid.UUID, float]:
         zone_data: dict[uuid.UUID, float] = {}
@@ -321,7 +321,7 @@ class ZoneService:
 
         return zone_data
 
-    def _calculate_pace_zones(
+    def calculate_pace_zones(
         self, zones: list[Zone], tracepoints: list[Tracepoint]
     ) -> dict[uuid.UUID, float]:
         zone_data: dict[uuid.UUID, float] = {}
@@ -357,7 +357,7 @@ class ZoneService:
 
         return zone_data
 
-    def _calculate_power_zones(
+    def calculate_power_zones(
         self, zones: list[Zone], tracepoints: list[Tracepoint]
     ) -> dict[uuid.UUID, float]:
         zone_data: dict[uuid.UUID, float] = {}
