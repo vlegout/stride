@@ -1,4 +1,4 @@
-import { Box, Button, IconButton, Paper, Typography } from "@mui/material";
+import { Alert, Box, Button, IconButton, Paper, Typography } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
 import EmojiEvents from "@mui/icons-material/EmojiEvents";
 import { useState } from "react";
@@ -7,6 +7,8 @@ import type { Activity, WeeklyActivitySummary } from "../types";
 import { clock, formatDateTime, formatDistance, formatSpeed } from "../utils";
 import ActivityLogo from "./ActivityLogo";
 import { ActivityDescription } from "./ActivityDescription";
+import { useUpdateActivity } from "../hooks/useActivityData";
+import { EffortBadge, EffortSelector } from "./PerceivedEffort";
 import EditActivityModal from "./EditActivityModal";
 
 export function RoutePreview({
@@ -98,9 +100,12 @@ export function ActivityRow({
           })}
           {a.race ? " · Race" : ""}
         </Typography>
-        <Typography noWrap sx={{ fontWeight: 650 }}>
-          {a.title}
-        </Typography>
+        <Box sx={{ display: "flex", alignItems: "center", columnGap: 0.75, flexWrap: "wrap" }}>
+          <Typography noWrap sx={{ fontWeight: 650 }}>
+            {a.title}
+          </Typography>
+          <EffortBadge value={a.perceived_effort} />
+        </Box>
         <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
           {formatDistance(a.total_distance)} · {clock(a.total_timer_time)}
           {a.avg_speed ? ` · ${formatSpeed(a.avg_speed, a.sport)}` : ""}
@@ -162,8 +167,12 @@ function Details({ groups }: { groups: Record<string, Metric[]> }) {
 }
 
 const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; isDetailed?: boolean }) => {
+  return isDetailed ? <ActivityDetail activity={a} key={a.id} /> : <ActivityRow activity={a} />;
+};
+
+function ActivityDetail({ activity: a }: { activity: Activity }) {
   const [edit, setEdit] = useState<"activity" | "description" | null>(null);
-  if (!isDetailed) return <ActivityRow activity={a} />;
+  const rating = useUpdateActivity(a.id);
   const cycling = a.sport === "cycling",
     pool = a.sport === "swimming";
   const primary: Metric[] = [
@@ -196,7 +205,14 @@ const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; 
               .join(" · ")}
           </Typography>
         </Box>
-        <IconButton aria-label="Edit activity" onClick={() => setEdit("activity")}>
+        <IconButton
+          aria-label="Edit activity"
+          disabled={rating.isPending}
+          onClick={() => {
+            rating.reset();
+            setEdit("activity");
+          }}
+        >
           <EditIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -244,10 +260,30 @@ const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; 
             Equipment: [["Device", a.device]],
           }}
         />
+        <Box sx={{ borderTop: 1, borderColor: "divider", mt: 1, pt: 1.5, pb: 0.5 }}>
+          <EffortSelector
+            value={rating.isPending ? (rating.variables.perceived_effort ?? null) : (a.perceived_effort ?? null)}
+            saving={rating.isPending}
+            disabled={rating.isPending}
+            onChange={(perceived_effort) => rating.mutate({ perceived_effort })}
+          />
+          {rating.isError && (
+            <Alert severity="error" onClose={() => rating.reset()} sx={{ mt: 1 }}>
+              Couldn’t save your effort. Select a rating to try again.
+            </Alert>
+          )}
+        </Box>
         {a.description?.trim() ? (
           <ActivityDescription key={a.description} text={a.description} />
         ) : (
-          <Button onClick={() => setEdit("description")} sx={{ color: "#a53b0e", textTransform: "none", px: 0 }}>
+          <Button
+            disabled={rating.isPending}
+            onClick={() => {
+              rating.reset();
+              setEdit("description");
+            }}
+            sx={{ color: "#a53b0e", textTransform: "none", px: 0 }}
+          >
             Add description
           </Button>
         )}
@@ -263,5 +299,5 @@ const ActivityBox = ({ activity: a, isDetailed = false }: { activity: Activity; 
       )}
     </>
   );
-};
+}
 export default ActivityBox;

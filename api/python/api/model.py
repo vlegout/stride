@@ -1,10 +1,11 @@
 import datetime
 import uuid
 from enum import StrEnum
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, field_serializer, field_validator, model_validator
 from pydantic import Field as PydanticField
-from sqlalchemy import JSON
+from sqlalchemy import JSON, CheckConstraint
 from sqlmodel import Field, Relationship, SQLModel
 
 
@@ -99,10 +100,14 @@ class ApiTokenCreated(ApiTokenPublic):
     token: str
 
 
+PerceivedEffortFilter = Annotated[int, PydanticField(ge=1, le=5)] | Literal["unrated"]
+
+
 class ActivityUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     race: bool | None = None
+    perceived_effort: int | None = PydanticField(default=None, strict=True, ge=1, le=5)
 
 
 class ActivityBase(SQLModel):
@@ -119,6 +124,7 @@ class ActivityBase(SQLModel):
     device: str
 
     race: bool
+    perceived_effort: int | None = Field(default=None, ge=1, le=5)
 
     start_time: int
     timestamp: int
@@ -172,6 +178,12 @@ class ActivityBase(SQLModel):
 
 
 class Activity(ActivityBase, table=True):
+    __table_args__ = (
+        CheckConstraint(
+            "perceived_effort BETWEEN 1 AND 5", name="ck_activity_perceived_effort"
+        ),
+    )
+
     laps: list[Lap] = Relationship()
     performances: list[Performance] = Relationship()
     performance_power: list[PerformancePower] = Relationship(back_populates="activity")
@@ -474,6 +486,7 @@ class WeeklyActivitySummary(BaseModel):
     avg_heart_rate: float | None = None
     avg_power: float | None = None
     race: bool
+    perceived_effort: int | None = None
 
 
 class WeeklySummary(BaseModel):

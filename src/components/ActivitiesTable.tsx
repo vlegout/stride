@@ -22,6 +22,7 @@ import type { Activity, Sport } from "../types";
 import { colors } from "../colors";
 import { clock, formatDistance, formatSpeed } from "../utils";
 import { useActivitiesStore, defaultColumns } from "../store";
+import { EffortBadge } from "./PerceivedEffort";
 import { ActivityRow, RoutePreview } from "./ActivityBox";
 
 const labels: Record<string, string> = { ...sortLabels, device: "Device", total_training_effect: "Training effect" };
@@ -246,14 +247,17 @@ export default function ActivitiesTable({ rows, state, update }: Controls & { ro
                 </Box>
               )}
             </Box>
-            <Typography noWrap component="div" variant="caption" color="text.secondary">
-              <Box component="span" sx={{ textTransform: "capitalize" }}>
-                {a.sport}
-              </Box>{" "}
-              · {DateTime.fromSeconds(a.start_time).toFormat("d MMM yyyy · HH:mm")}
-              {a.city && ` · ${a.city}`}
-              {a.country && `, ${a.country}`}
-            </Typography>
+            <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+              <EffortBadge value={a.perceived_effort} />
+              <Typography noWrap component="div" variant="caption" color="text.secondary">
+                <Box component="span" sx={{ textTransform: "capitalize" }}>
+                  {a.sport}
+                </Box>{" "}
+                · {DateTime.fromSeconds(a.start_time).toFormat("d MMM yyyy · HH:mm")}
+                {a.city && ` · ${a.city}`}
+                {a.country && `, ${a.country}`}
+              </Typography>
+            </Box>
           </Box>
         </Box>
         {columns.map((key) => (

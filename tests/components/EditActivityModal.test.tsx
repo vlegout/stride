@@ -151,6 +151,21 @@ describe("EditActivityModal", () => {
     expect(api.updateActivity).not.toHaveBeenCalled();
   });
 
+  it("stages effort changes until update and discards them on cancel", async () => {
+    const activity = createMockActivity({ perceived_effort: 2 });
+    renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);
+    const hard = screen.getByRole("button", { name: "4 · Hard" });
+    const easy = screen.getByRole("button", { name: "2 · Easy" });
+    fireEvent.click(hard);
+    expect(hard).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(easy).toHaveAttribute("aria-pressed", "true");
+    expect(api.updateActivity).not.toHaveBeenCalled();
+    fireEvent.click(easy);
+    fireEvent.click(screen.getByRole("button", { name: "Update Activity" }));
+    await waitFor(() => expect(api.updateActivity).toHaveBeenCalledWith(activity.id, { perceived_effort: null }));
+  });
+
   it("prefills the description and saves only the edited paragraphs", async () => {
     const activity = createMockActivity({ description: "Old notes" });
     renderWithProviders(<EditActivityModal {...defaultProps} activity={activity} />);

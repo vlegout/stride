@@ -29,6 +29,7 @@ import { ranges, sports, type LogState, type UpdateLog } from "../activityLog";
 import { useActivitiesStore, type LogView } from "../store";
 import type { ActivityTotals } from "../types";
 import { clock, formatDistance } from "../utils";
+import { effortLevels } from "./PerceivedEffort";
 import { ListOptions } from "./ActivitiesTable";
 
 type Props = { state: LogState; update: UpdateLog };
@@ -178,6 +179,21 @@ function Filters({ state, update, close, compact }: Props & { close: () => void;
             <MenuItem value="training">Training</MenuItem>
           </Select>
         </Box>
+        <Select
+          size="small"
+          displayEmpty
+          inputProps={{ "aria-label": "Perceived effort" }}
+          value={values.perceived_effort}
+          onChange={(e) => change("perceived_effort", e.target.value)}
+        >
+          <MenuItem value="">All effort levels</MenuItem>
+          {effortLevels.map((level) => (
+            <MenuItem key={level.value} value={String(level.value)}>
+              {level.value} · {level.label}
+            </MenuItem>
+          ))}
+          <MenuItem value="unrated">Unrated</MenuItem>
+        </Select>
         <Box>
           <Typography variant="subtitle2">Period</Typography>
           <Box sx={{ ...row, gap: 0, flexWrap: "wrap" }}>
@@ -315,6 +331,10 @@ export default function ActivitiesPageView({ state, update }: Props) {
   const chips: [string, string[]][] = [];
   if (f.sport) chips.push([capitalize(f.sport), ["sport"]]);
   if (f.type) chips.push([capitalize(f.type), ["type"]]);
+  if (f.perceived_effort) {
+    const level = effortLevels.find((l) => String(l.value) === f.perceived_effort);
+    chips.push([level ? `Effort ${level.value} · ${level.label}` : "Unrated", ["perceived_effort"]]);
+  }
   if (f.achievements) chips.push(["With achievements", ["achievements"]]);
   if (f.from || f.to)
     chips.push([

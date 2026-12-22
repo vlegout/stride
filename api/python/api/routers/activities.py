@@ -42,6 +42,7 @@ from api.model import (
     ActivityZonePowerPublic,
     Notification,
     Pagination,
+    PerceivedEffortFilter,
     Performance,
     PerformancePower,
     PreviousBest,
@@ -151,6 +152,7 @@ def read_activities(
     max_tss: float | None = Query(None, ge=0),
     achievements: bool = Query(False),
     training: bool = Query(False, description="Exclude races"),
+    perceived_effort: PerceivedEffortFilter | None = None,
     summary: bool = Query(False),
     preview: bool = Query(False),
     week_zone: ZoneInfo | None = Depends(get_week_timezone),
@@ -186,6 +188,10 @@ def read_activities(
 
     if training:
         query = query.where(col(Activity.race).is_(False))
+    if perceived_effort == "unrated":
+        query = query.where(col(Activity.perceived_effort).is_(None))
+    elif perceived_effort is not None:
+        query = query.where(Activity.perceived_effort == perceived_effort)
     if q.strip():
         query = query.where(
             or_(

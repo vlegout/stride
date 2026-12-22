@@ -34,10 +34,12 @@ export function readLog(params: URLSearchParams, preferred: LogView) {
   const order: "asc" | "desc" = params.get("order") === "asc" ? "asc" : "desc";
   const sport = params.get("sport") || "";
   const kind = params.get("type");
+  const effort = params.get("perceived_effort") ?? "";
   const filters: Record<string, string> = {
     q: (params.get("q") || "").slice(0, 200),
     sport: sports.includes(sport) ? sport : "",
     type: kind === "race" || kind === "training" ? kind : "",
+    perceived_effort: /^(?:[1-5]|unrated)$/.test(effort) ? effort : "",
     achievements: params.get("achievements") === "true" ? "true" : "",
     from: validDate(params.get("from")),
     to: validDate(params.get("to")),

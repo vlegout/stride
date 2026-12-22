@@ -1,9 +1,13 @@
 import { createTheme, ThemeProvider } from "@mui/material/styles";
-import { cleanup, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { updateActivity } from "../../src/api";
 import ActivityBox from "../../src/components/ActivityBox";
 import type { Activity } from "../../src/types";
+
+vi.mock("../../src/api", () => ({ updateActivity: vi.fn() }));
 
 vi.mock("../../src/store", () => ({
   useAuthStore: vi.fn(() => ({ user: { map: "leaflet" } })),
@@ -21,9 +25,11 @@ const theme = createTheme();
 
 const renderWithProviders = (ui: React.ReactElement) =>
   render(
-    <MemoryRouter>
-      <ThemeProvider theme={theme}>{ui}</ThemeProvider>
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <ThemeProvider theme={theme}>{ui}</ThemeProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 
 const createMockActivity = (overrides: Partial<Activity> = {}): Activity =>
@@ -84,6 +90,35 @@ describe("ActivityBox", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("saves a self-rating immediately and sends null when tapped again", async () => {
+    const activity = createMockActivity();
+    vi.mocked(updateActivity).mockResolvedValue({ ...activity, perceived_effort: 2 });
+    const view = renderWithProviders(<ActivityBox isDetailed activity={activity} />);
+    expect(screen.getByText("Unrated")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "2 · Easy" }));
+    await waitFor(() => expect(updateActivity).toHaveBeenCalledWith(activity.id, { perceived_effort: 2 }));
+    view.unmount();
+    renderWithProviders(<ActivityBox isDetailed activity={{ ...activity, perceived_effort: 2 }} />);
+    const easy = screen.getByRole("button", { name: "2 · Easy" });
+    expect(easy).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(easy);
+    await waitFor(() => expect(updateActivity).toHaveBeenLastCalledWith(activity.id, { perceived_effort: null }));
+  });
+
+  it("keeps the previous rating and shows a retry message when saving fails", async () => {
+    vi.mocked(updateActivity).mockRejectedValueOnce(new Error("offline"));
+    renderWithProviders(<ActivityBox isDetailed activity={createMockActivity({ perceived_effort: 3 })} />);
+    fireEvent.click(screen.getByRole("button", { name: "1 · Very easy" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/try again/);
+    expect(screen.getByRole("button", { name: "3 · Moderate" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("shows a compact rating for the activity log", () => {
+    renderWithProviders(<ActivityBox activity={createMockActivity({ perceived_effort: 5 })} />);
+    expect(screen.getByText("5 · Very hard")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Perceived effort" })).toBeNull();
   });
 
   it("renders descriptions as plain text with line breaks on the detail page", () => {

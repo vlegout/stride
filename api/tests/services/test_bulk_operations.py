@@ -105,6 +105,7 @@ def test_recompute_swim_restores_sensor_data_and_clears_old_bounds(
         str(fit_dir / "swim.fit")
     )
     activity.user_id = test_user.id
+    activity.perceived_effort = 3
     activity.lat = activity.lon = 0.0
     activity.delta_lat = activity.delta_lon = 0.001
     session.add(activity)
@@ -116,6 +117,7 @@ def test_recompute_swim_restores_sensor_data_and_clears_old_bounds(
     )
 
     assert result.processed_count == 1
+    assert activity.perceived_effort == 3
     assert activity.lat is None and activity.lon is None
     assert activity.delta_lat is None and activity.delta_lon is None
     assert activity.tracepoints

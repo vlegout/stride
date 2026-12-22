@@ -99,6 +99,9 @@ export const TracePoint = type({
 });
 export type TracePoint = typeof TracePoint.infer;
 
+export const PerceivedEffort = type("1 | 2 | 3 | 4 | 5");
+export type PerceivedEffort = typeof PerceivedEffort.infer;
+
 export const Activity = type({
   id: "string.uuid.v5",
 
@@ -106,6 +109,7 @@ export const Activity = type({
 
   title: "string",
   description: "string | null",
+  "perceived_effort?": PerceivedEffort.or("null"),
 
   sport: Sport,
   device: "string",
@@ -163,6 +167,7 @@ export const Activity = type({
 export type Activity = typeof Activity.infer;
 
 export const ActivityUpdate = type({
+  "perceived_effort?": PerceivedEffort.or("null"),
   "description?": "string | null",
   "title?": NonEmptyString,
   race: "boolean?",
@@ -316,6 +321,7 @@ export const GoogleAuthResponse = type({
 export type GoogleAuthResponse = typeof GoogleAuthResponse.infer;
 
 export const WeeklyActivitySummary = type({
+  "perceived_effort?": PerceivedEffort.or("null"),
   "training_stress_score?": "number | null",
   id: "string.uuid.v5",
   title: "string",

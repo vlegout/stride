@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { invalidateActivityQueries } from "../hooks/useActivityData";
+import { invalidateActivityQueries, useUpdateActivity } from "../hooks/useActivityData";
 import { useNavigate } from "react-router-dom";
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Box, Alert, CircularProgress } from "@mui/material";
 import type { AxiosError } from "axios";
 
-import { updateActivity, deleteActivity } from "../api";
+import { deleteActivity } from "../api";
+import { EffortSelector } from "./PerceivedEffort";
 import { ActivityDescriptionField } from "./ActivityDescription";
 import { FormField } from "./ui";
 import type { Activity, ActivityUpdate } from "../types";
@@ -20,6 +21,7 @@ interface EditActivityModalProps {
 const EditActivityModal = ({ open, onClose, activity, focusDescription = false }: EditActivityModalProps) => {
   const [title, setTitle] = useState(activity.title);
   const [description, setDescription] = useState(activity.description ?? "");
+  const [effort, setEffort] = useState(activity.perceived_effort ?? null);
   const [race, setRace] = useState(activity.race);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -27,23 +29,7 @@ const EditActivityModal = ({ open, onClose, activity, focusDescription = false }
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
-  const updateMutation = useMutation({
-    mutationFn: (updates: ActivityUpdate) => updateActivity(activity.id, updates),
-    onSuccess: (_, updates) => {
-      queryClient.setQueryData<Activity>(
-        ["activityId", activity.id],
-        (current) => current && { ...current, ...updates },
-      );
-      invalidateActivityQueries(queryClient);
-
-      onClose();
-      setError(null);
-    },
-    onError: (error: AxiosError<{ detail: string }>) => {
-      setError(error.response?.data?.detail || "Failed to update activity");
-    },
-  });
-
+  const updateMutation = useUpdateActivity(activity.id);
   const deleteMutation = useMutation({
     mutationFn: () => deleteActivity(activity.id),
     onSuccess: () => {
@@ -77,6 +63,7 @@ const EditActivityModal = ({ open, onClose, activity, focusDescription = false }
     if (description.trim() !== (activity.description ?? "").trim()) {
       updates.description = description.trim() || null;
     }
+    if (effort !== (activity.perceived_effort ?? null)) updates.perceived_effort = effort;
     if (race !== activity.race) {
       updates.race = race;
     }
@@ -86,7 +73,16 @@ const EditActivityModal = ({ open, onClose, activity, focusDescription = false }
       return;
     }
 
-    updateMutation.mutate(updates);
+    updateMutation.mutate(updates, {
+      onSuccess: () => {
+        onClose();
+        setError(null);
+      },
+      onError: (error) => {
+        const detail = error.response?.data?.detail;
+        setError(typeof detail === "string" ? detail : "Failed to update activity");
+      },
+    });
   };
 
   const handleDelete = () => {
@@ -102,6 +98,7 @@ const EditActivityModal = ({ open, onClose, activity, focusDescription = false }
     setTitle(activity.title);
     setDescription(activity.description ?? "");
     setRace(activity.race);
+    setEffort(activity.perceived_effort ?? null);
     setError(null);
     setConfirmDelete(false);
     onClose();
@@ -147,6 +144,11 @@ const EditActivityModal = ({ open, onClose, activity, focusDescription = false }
             autoFocus={focusDescription}
           />
 
+          <EffortSelector
+            value={effort}
+            onChange={setEffort}
+            disabled={updateMutation.isPending || deleteMutation.isPending}
+          />
           <FormField
             type="checkbox"
             label="Race"
