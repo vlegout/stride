@@ -50,7 +50,7 @@ jobs:
         env:
           VITE_MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN_DEV }}
           NODE_OPTIONS: "--max-old-space-size=4096"
-      - uses: chromaui/action@eebcb78905f6b78acdca530daa021bce5502cb90 # v18
+      - uses: chromaui/action@0d3e4f43ea1ef503ce91c195428961bf55e57300 # v19.0.0
         if: ${{ !startsWith(github.head_ref, 'dependabot/') }}
         with:
           projectToken: ${{ secrets.CHROMATIC_TOKEN }}
