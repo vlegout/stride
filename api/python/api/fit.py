@@ -76,7 +76,9 @@ class TracepointCreate(TracepointBase):
 
     @field_validator("altitude", mode="before")
     @classmethod
-    def altitude_m(cls, value: int) -> float:
+    def altitude_m(cls, value: int | None) -> float | None:
+        if value is None:
+            return None
         return value / ALTITUDE_CONVERSION_DIVISOR - ALTITUDE_CONVERSION_OFFSET
 
 

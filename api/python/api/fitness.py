@@ -14,6 +14,7 @@ from api.model import (
     Ftp,
     Zone,
 )
+from api.sensors import heart_rate
 
 type ZonesByType = dict[str, list[Zone]]
 type ZoneTimeData = dict[uuid.UUID, float]
@@ -32,14 +33,14 @@ def estimate_running_tss(
         return None
     if not threshold_hr or threshold_hr <= 0:
         return None
-    # FIT files use 255 for a missing heart rate
-    if not activity.avg_heart_rate or not 0 < activity.avg_heart_rate < 255:
+    bpm = heart_rate(activity.avg_heart_rate)
+    if bpm is None:
         return None
     if not activity.total_timer_time or activity.total_timer_time <= 0:
         return None
 
     duration_hours = activity.total_timer_time / 3600
-    intensity_factor = activity.avg_heart_rate / threshold_hr
+    intensity_factor = bpm / threshold_hr
     return round(duration_hours * (intensity_factor**2) * 100, 1)
 
 

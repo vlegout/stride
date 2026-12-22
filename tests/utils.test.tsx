@@ -267,8 +267,8 @@ describe("utils", () => {
           ...mockTracePoint,
           distance: null as unknown as number,
           speed: undefined as unknown as number,
-          heart_rate: null as unknown as number,
-          altitude: undefined as unknown as number,
+          heart_rate: null,
+          altitude: null,
           power: null as unknown as number,
         },
       ];
@@ -277,8 +277,8 @@ describe("utils", () => {
       expect(result).toEqual({
         labels: [0], // null distance becomes 0
         speedData: [0], // undefined speed becomes 0
-        hrData: [0], // null heart_rate becomes 0
-        altitudeData: [0], // undefined altitude becomes 0
+        hrData: [NaN],
+        altitudeData: [NaN],
         cadenceData: [0], // null cadence becomes 0
         powerData: [0], // null power becomes 0
         temperatureData: [0],
@@ -302,7 +302,7 @@ describe("utils", () => {
       expect(result).toEqual({
         labels: [5.0, 0],
         speedData: [12.5, 20.0],
-        hrData: [150, 0],
+        hrData: [150, NaN],
         altitudeData: [100, 150],
         cadenceData: [0, 0],
         powerData: [250, 0],

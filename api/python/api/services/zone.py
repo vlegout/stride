@@ -13,6 +13,7 @@ from api.model import (
     Tracepoint,
     Zone,
 )
+from api.sensors import heart_rate
 from api.utils import (
     DEFAULT_HR_ZONE_1_MAX,
     DEFAULT_HR_ZONE_2_MAX,
@@ -142,7 +143,7 @@ class ZoneService:
             return
 
         heart_rates = [
-            a.max_heart_rate for a in activities if a.max_heart_rate is not None
+            v for a in activities if (v := heart_rate(a.max_heart_rate)) is not None
         ]
         if heart_rates:
             sorted_hrs = sorted(heart_rates, reverse=True)
@@ -305,14 +306,15 @@ class ZoneService:
             current_tp = tracepoints[i]
             next_tp = tracepoints[i + 1]
 
-            if current_tp.heart_rate is None:
+            bpm = heart_rate(current_tp.heart_rate)
+            if bpm is None:
                 continue
 
             time_diff = (next_tp.timestamp - current_tp.timestamp).total_seconds()
 
             zone_id = None
             for zone in sorted_zones:
-                if current_tp.heart_rate <= zone.max_value:
+                if bpm <= zone.max_value:
                     zone_id = zone.id
                     break
 

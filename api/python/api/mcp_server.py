@@ -38,6 +38,7 @@ from api.routers.best import (
     read_power_profile,
 )
 from api.routers.weeks import read_weeks
+from api.sensors import altitude, heart_rate
 from api.services import get_storage_service
 from api.services.exceptions import StorageServiceError
 from api.services.performance import POWER_TARGETS
@@ -114,11 +115,6 @@ def _iso(timestamp: int) -> str:
     return datetime.datetime.fromtimestamp(timestamp, datetime.UTC).isoformat()
 
 
-def _heart_rate(value: float | None) -> float | None:
-    # FIT files use 255 for a missing heart rate
-    return value if value and value < 255 else None
-
-
 def _clock(seconds: float) -> str:
     minutes, seconds = divmod(round(seconds), 60)
     return f"{minutes}:{seconds:02d}"
@@ -148,7 +144,7 @@ def _activity(data: dict[str, Any]) -> dict[str, Any]:
     data["start_date"] = _iso(data["start_time"])
     for key in ("avg_heart_rate", "max_heart_rate"):
         if key in data:
-            data[key] = _heart_rate(data[key])
+            data[key] = heart_rate(data[key])
     pace = _pace(data["sport"], data["total_distance"], data["total_timer_time"])
     if pace:
         data["avg_pace"] = pace
@@ -168,7 +164,7 @@ def _lap(lap: Lap, sport: str, first_start: int) -> dict[str, Any]:
     if pace:
         data["avg_pace"] = pace
     for key in ("avg_heart_rate", "max_heart_rate"):
-        data[key] = _heart_rate(data[key])
+        data[key] = heart_rate(data[key])
     return data
 
 
@@ -457,12 +453,11 @@ def _average(metric: Metric, points: list[Tracepoint]) -> float | str | None:
     field = "speed" if metric == "pace" else metric
     values = [v for p in points if (v := getattr(p, field)) is not None]
     if metric == "heart_rate":
-        values = [v for v in values if _heart_rate(v)]
+        values = [v for v in values if heart_rate(v)]
     elif metric == "cadence":
         values = [v for v in values if v < 255]
     elif metric == "altitude":
-        # -500 and values above 10000 m come from missing altitudes
-        values = [v for v in values if -500 < v < 10000]
+        values = [v for v in values if altitude(v) is not None]
     if not values:
         return None
     mean = sum(values) / len(values)

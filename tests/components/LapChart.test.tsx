@@ -31,6 +31,19 @@ const laps = [lap(0, 1000, 295), lap(1, 1000, 305), lap(2, 410, 111)];
 afterEach(cleanup);
 
 describe("Splits", () => {
+  it("uses only measured time for heart rate and leaves missing elevation unknown", () => {
+    const trace = tracepoints.map((p, i) => ({
+      ...p,
+      heart_rate: i === 1 ? 142 : null,
+      altitude: i === 0 ? null : p.altitude,
+    }));
+    const { auto, recorded } = splits([{ ...laps[0], avg_heart_rate: null }], { ...activity, tracepoints: trace });
+    expect(recorded[0].hr).toBeNull();
+    expect(auto[0]).toMatchObject({ hr: 142, elevation: null });
+    expect(auto[2].hr).toBeNull();
+    const [zone] = zoneRows("Heart rate", [{ zone: 1, max: 160, time: 240, percentage: 100 }], trace);
+    expect(zone.intervals).toEqual([{ start: 180, end: 420, start_distance: 600, end_distance: 1400 }]);
+  });
   it("shows elapsed bounds separately from recorded timer pace", () => {
     const split = splits([{ ...laps[0], total_elapsed_time: 300 }], activity).recorded[0];
     expect(split).toMatchObject({ seconds: 295, interval: { start: 0, end: 300 }, elevation: 10 });
