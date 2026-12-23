@@ -472,6 +472,11 @@ export const ActivityZonesRawResponse = type({
 export type ActivityZonesRawResponse = typeof ActivityZonesRawResponse.infer;
 
 export const HeatmapPolyline = type({
+  activity_id: "string",
+  segment: "number",
+  start_time: "number",
+  total_distance: "number",
+  country: "string | null",
   coordinates: type(["number", "number"]).array(),
   sport: Sport,
 });

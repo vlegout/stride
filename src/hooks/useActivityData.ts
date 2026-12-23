@@ -11,7 +11,17 @@ export const useActivityData = (activityId: string) => {
 };
 
 export function invalidateActivityQueries(client: QueryClient) {
-  const keys = ["activities", "weeks", "profile", "fitness", "homeActivities", "best", "powerProfile", "activityId"];
+  const keys = [
+    "activities",
+    "weeks",
+    "profile",
+    "fitness",
+    "homeActivities",
+    "heatmap",
+    "best",
+    "powerProfile",
+    "activityId",
+  ];
   for (const key of keys) {
     client.invalidateQueries({ queryKey: [key] });
   }

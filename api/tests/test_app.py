@@ -1803,7 +1803,15 @@ class TestReadHeatmap(_AuthenticatedTestCase):
     def test_returns_heatmap(self):
         mock_heatmap = HeatmapPublic(
             polylines=[
-                HeatmapPolyline(coordinates=[[48.8, 2.3], [48.9, 2.4]], sport="running")
+                HeatmapPolyline(
+                    activity_id=uuid.uuid4(),
+                    segment=0,
+                    start_time=1700000000,
+                    total_distance=5000,
+                    country="France",
+                    coordinates=[(48.8, 2.3), (48.9, 2.4)],
+                    sport="running",
+                )
             ],
             activity_count=5,
             point_count=100,
@@ -1819,14 +1827,22 @@ class TestReadHeatmap(_AuthenticatedTestCase):
         self.assertEqual(data["activity_count"], 5)
         self.assertEqual(len(data["polylines"]), 1)
 
-    def test_heatmap_not_found(self):
+        self.assertEqual(data["polylines"][0]["country"], "France")
+        mock_service.get_heatmap.assert_called_once_with(self.test_user_id)
+
+    def test_empty_heatmap(self):
         mock_service = MagicMock()
-        mock_service.get_heatmap.return_value = None
+        mock_service.get_heatmap.return_value = HeatmapPublic(
+            polylines=[],
+            activity_count=0,
+            point_count=0,
+            updated_at=datetime.datetime.now(datetime.UTC),
+        )
         app.dependency_overrides[get_heatmap_service_dependency] = lambda: mock_service
 
         response = self.client.get("/heatmap/", headers=self.auth_headers)
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json()["detail"], "Heatmap not found")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["polylines"], [])
 
 
 class TestDependencyFunctions(unittest.TestCase):
