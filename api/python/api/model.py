@@ -521,7 +521,12 @@ class WeeksResponse(BaseModel):
 
 
 class HeatmapPolyline(BaseModel):
-    coordinates: list[list[float]]
+    activity_id: uuid.UUID
+    segment: int
+    start_time: int
+    total_distance: float
+    country: str | None
+    coordinates: list[tuple[float, float]]
     sport: str
 
 

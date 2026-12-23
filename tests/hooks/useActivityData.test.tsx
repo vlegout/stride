@@ -88,9 +88,10 @@ describe("useActivityData", () => {
 
 it("refreshes cached profile totals and fitness when a workout changes", () => {
   const client = new QueryClient();
-  for (const key of ["profile", "fitness", "currentUser"]) client.setQueryData([key, "user-1", "Europe/Paris"], {});
+  for (const key of ["profile", "heatmap", "fitness", "currentUser"])
+    client.setQueryData([key, "user-1", "Europe/Paris"], {});
   invalidateActivityQueries(client);
-  for (const key of ["profile", "fitness"])
+  for (const key of ["profile", "heatmap", "fitness"])
     expect(client.getQueryState([key, "user-1", "Europe/Paris"])?.isInvalidated).toBe(true);
   expect(client.getQueryState(["currentUser", "user-1", "Europe/Paris"])?.isInvalidated).toBe(false);
 });
