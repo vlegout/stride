@@ -1,89 +1,76 @@
 ---
-sidebar_position: 3
+sidebar_label: FIT reference
 ---
 
-# FIT
+# How Stride reads FIT files
 
-Stride uses a parser to extract activity data from FIT files. The parser processes three main message types from the FIT protocol: Session, Lap, and Record.
+The Rust parser decodes FIT messages. The API converts units and validates sensor readings before saving the activity. The field numbers below belong to their respective message types. For device compatibility and upload errors, see [Devices](./devices.md).
+
+Stride reads the first available product identifier from **Device Info** field 4. A product it doesn't recognize is labeled **Unknown**.
 
 ## Session
 
-Session messages contain overall activity summary data. Stride extracts the following fields:
+The session provides the workout summary. Time and distance conversions to whole seconds and metres use integer division.
 
-| Field | Field Number | Data Type | Transformation | Description |
-|-------|--------------|-----------|----------------|-------------|
-| `start_time` | 2 | u32 | None | Activity start timestamp |
-| `sport` | 5 | Enum | None | Sport type (running, cycling, swimming) |
-| `total_elapsed_time` | 7 | u32 | ÷ 1000 | Total elapsed time in seconds |
-| `total_timer_time` | 8 | u32 | ÷ 1000 | Total timer time in seconds |
-| `total_distance` | 9 | u32 | ÷ 100 | Total distance in meters |
-| `total_calories` | 11 | u16 | None | Total calories burned |
-| `avg_heart_rate` | 16 | u8 | None | Average heart rate in bpm |
-| `max_heart_rate` | 17 | u8 | None | Maximum heart rate in bpm |
-| `avg_cadence` | 18 | u8 | None | Average cadence (rpm for cycling, spm for running) |
-| `max_cadence` | 19 | u8 | None | Maximum cadence |
-| `avg_power` | 20 | u16 | Sanitized | Average power in watts |
-| `max_power` | 21 | u16 | Sanitized | Maximum power in watts |
-| `total_ascent` | 22 | u16 | Sanitized | Total ascent in meters |
-| `total_training_effect` | 24 | u8 | None | Training effect score |
-| `num_lengths` | 33 | u16 | Sanitized | Number of pool lengths (swimming) |
-| `np_power` | 34 | u16 | Sanitized | Normalized power in watts |
-| `training_stress_score` | 35 | u16 | Sanitized | Training stress score (TSS) |
-| `intensity_factor` | 36 | u16 | Sanitized | Intensity factor (IF) |
-| `pool_length` | 44 | u16 | Sanitized, ÷ 100 | Pool length in meters (swimming) |
-| `avg_temperature` | 57 | i8 | Sanitized | Average temperature in °C |
-| `max_temperature` | 58 | i8 | Sanitized | Maximum temperature in °C |
-| `min_temperature` | 150 | i8 | Sanitized | Minimum temperature in °C |
-| `avg_speed` | 124 | u32 | Sanitized | Average speed in m/s |
-| `timestamp` | 253 | u32 | None | End timestamp |
+| Field number and name | Interpretation |
+| --- | --- |
+| 2 · `start_time`<br/>253 · `timestamp` | Start and end timestamps |
+| 5 · `sport` | Running, cycling or swimming |
+| 7 · `total_elapsed_time`<br/>8 · `total_timer_time` | Milliseconds ÷ 1,000. Elapsed time includes pauses |
+| 9 · `total_distance` | Centimetres ÷ 100 |
+| 11 · `total_calories` | Calories |
+| 16 · `avg_heart_rate`<br/>17 · `max_heart_rate` | Beats per minute |
+| 18 · `avg_cadence`<br/>19 · `max_cadence` | Device cadence |
+| 20 · `avg_power`<br/>21 · `max_power` | Watts |
+| 22 · `total_ascent` | Metres climbed |
+| 24 · `total_training_effect` | Raw value ÷ 10 |
+| 33 · `num_lengths`<br/>44 · `pool_length` | Length count and pool length in whole metres (raw ÷ 100) |
+| 34 · `np_power` | Normalized power in watts |
+| 35 · `training_stress_score` | Raw value ÷ 10 |
+| 36 · `intensity_factor` | Raw value ÷ 1,000 |
+| 57 · `avg_temperature`<br/>58 · `max_temperature`<br/>150 · `min_temperature` | Degrees Celsius |
+| 124 · `avg_speed` | Raw value × 3.6 ÷ 1,000 in km/h |
 
-### Sport Types
+For example, raw values of 815 for training stress and 875 for intensity factor become 81.5 and 0.875. The placeholder 65535 means either field is missing. For runs, Stride may [estimate missing TSS](./fitness.md#what-is-tss).
 
-The parser currently supports three sport types:
-- **running**: Running activities
-- **cycling**: Cycling activities
-- **swimming**: Swimming activities
+If average speed is zero or missing, Stride uses distance in metres divided by timer seconds, multiplied by 3.6, when both inputs are positive. Average speed is rounded to two decimal places.
 
 ## Lap
 
-Lap messages contain data for individual laps/segments within an activity. Each lap includes:
+Stride numbers recorded laps from zero in file order. The [kilometre splits](./analysis.md#compare-laps-and-splits) shown in the app are calculated separately.
 
-| Field | Field Number | Data Type | Transformation | Description |
-|-------|--------------|-----------|----------------|-------------|
-| `index` | - | u16 | Auto-incremented | Lap index (0-based) |
-| `start_time` | 2 | u32 | None | Lap start timestamp |
-| `total_elapsed_time` | 7 | u32 | ÷ 1000 | Total elapsed time in seconds |
-| `total_timer_time` | 8 | u32 | ÷ 1000 | Total timer time in seconds |
-| `total_distance` | 9 | u32 | ÷ 100 | Total distance in meters |
-| `avg_heart_rate` | 15 | u8 | None | Average heart rate in bpm |
-| `max_heart_rate` | 16 | u8 | None | Maximum heart rate in bpm |
-
-The lap index is automatically incremented for each lap message encountered, starting from 0.
+| Field number and name | Interpretation |
+| --- | --- |
+| 2 · `start_time` | Lap start timestamp |
+| 7 · `total_elapsed_time`<br/>8 · `total_timer_time` | Whole seconds, raw ÷ 1,000 |
+| 9 · `total_distance` | Whole metres, raw ÷ 100 |
+| 15 · `avg_heart_rate`<br/>16 · `max_heart_rate` | Beats per minute |
 
 ## Record
 
-Record messages contain individual data points recorded during the activity. These are stored as track points on the map and used for detailed charts.
+Each record describes a sample. A sample can have valid sensor readings without a location.
 
-| Field | Field Number | Data Type | Transformation | Description |
-|-------|--------------|-----------|----------------|-------------|
-| `lat` | 0 | f32 | Special* | Latitude in degrees |
-| `lon` | 1 | f32 | None | Longitude in degrees |
-| `heart_rate` | 3 | u8 | None | Heart rate in bpm |
-| `cadence` | 4 | u8 | None | Cadence (rpm for cycling, spm for running) |
-| `distance` | 5 | u32 | ÷ 100 | Distance in meters |
-| `power` | 7 | u16 | Sanitized | Power in watts |
-| `temperature` | 13 | i8 | Sanitized | Temperature in °C |
-| `speed` | 73 | u32 | None | Speed in m/s |
-| `altitude` | 78 | u32 | None | Altitude in meters |
-| `timestamp` | 253 | u32 | None | Timestamp |
+| Field number and name | Interpretation |
+| --- | --- |
+| 0 · `lat`<br/>1 · `lon` | Latitude and longitude in degrees |
+| 3 · `heart_rate` | Beats per minute |
+| 4 · `cadence` | Device cadence |
+| 5 · `distance` | Cumulative whole metres, raw ÷ 100 |
+| 7 · `power` | Watts |
+| 13 · `temperature` | Degrees Celsius |
+| 73 · `speed` | Raw value × 3.6 ÷ 1,000 in km/h |
+| 78 · `altitude` | Raw value ÷ 5 − 500 in metres |
+| 253 · `timestamp` | Sample timestamp |
 
-*Latitude has special handling: values of 180.0 are converted to 0.0
+### Missing readings
 
-## Data Transformations
+- Coordinates must occur together. Latitude must be between −90° and 90° inclusive. Longitude must be at least −180° and below 180°. Stride clears both coordinates if either fails or both are zero.
+- Heart rate values of 0 and 255 become missing readings.
+- Altitudes at or below −500 m or at or above 10,000 m become missing readings. Sea level and valid negative elevations are preserved.
+- Power of 65535 and temperature of 127 are placeholders. Zero watts and 0 °C are valid.
 
-### Division Transformations
-- **÷ 1000**: Time values are stored in milliseconds in the FIT file and converted to seconds
-- **÷ 100**: Distance and length values are stored in centimeters and converted to meters
+### Chart resolution
 
-### Sanitization
-Sanitization removes invalid or placeholder values (typically maximum values like 65535 for u16 or 255 for u8) and replaces them with 0. This prevents displaying erroneous data from uninitialized or unavailable sensor readings.
+Starting with the tenth sample, Stride averages speed over the latest ten samples. The window counts samples, so its duration depends on the device's recording interval.
+
+During import, Stride uses the full set of points for performance and zone calculations. It repeatedly keeps every other point until at most 500 remain for the stored trace. A brief peak can disappear from the chart while still contributing to a best effort.

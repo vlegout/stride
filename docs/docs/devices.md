@@ -1,26 +1,28 @@
----
-sidebar_position: 2
----
+# Devices and import problems
 
-# Devices
+Stride reads FIT activities for running, cycling and swimming. These Garmin devices have been tested.
 
-Stride has been tested with the following devices:
+| Device | Models |
+| --- | --- |
+| Forerunner | 10, 110, 235, 745, 965 |
+| Edge | 530, 840 |
 
-## Garmin Running Watches
+Another device may work if it exports the [FIT fields Stride reads](./fit.md). The device name can appear as **Unknown** even when the workout imports correctly.
 
-- **Forerunner 10**
-- **Forerunner 110**
-- **Forerunner 235**
-- **Forerunner 745**
-- **Forerunner 965**
+## An upload failed
 
-## Garmin Cycling Computers
+- **Unsupported file** — Export the original FIT activity. Check that the filename ends in lowercase `.fit`. Renaming a GPX or TCX file won't convert it.
+- **ZIP error** — Extract the archive and [upload one FIT file](./intro.md) at a time. A ZIP with multiple FIT files won't import.
+- **Activity already exists** — Check your log for an earlier import. Stride checks the FIT filename for your account. If two different workouts share a filename, give the new file a unique name before uploading.
 
-- **Edge 530**
-- **Edge 840**
+## A workout is missing data
 
-## Additional Support
+A watch can record laps, distance and heart rate without GPS. For an indoor session, check the charts and laps even if the map is empty. On an outdoor route, a break in the line can indicate a gap in GPS reception.
 
-While Stride has been tested with the devices listed above, it can parse and display data from any device that produces standard FIT files. If your device isn't listed but exports FIT files, it should work with Stride.
+For missing heart rate, power or cadence, check whether the device recorded that sensor during the session. A summary value alone doesn't provide enough data to draw a chart.
 
-If you encounter issues with a specific device, please report it on the [GitHub repository](https://github.com/vlegout/stride).
+## Report a problem
+
+[Open an issue](https://github.com/vlegout/stride/issues/new) with the device model, sport, export method, file type and exact error message. Include what you expected and whether another activity from the same device works.
+
+FIT files can reveal your home address, route and workout times. Remove personal details from screenshots and avoid attaching private recordings to public issues.

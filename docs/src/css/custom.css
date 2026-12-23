@@ -1,30 +1,61 @@
-/**
- * Any CSS included here will be global. The classic template
- * bundles Infima by default. Infima is a CSS framework designed to
- * work well for content-centric websites.
- */
-
-/* You can override the default Infima variables here. */
 :root {
-  --ifm-color-primary: #2e8555;
-  --ifm-color-primary-dark: #29784c;
-  --ifm-color-primary-darker: #277148;
-  --ifm-color-primary-darkest: #205d3b;
-  --ifm-color-primary-light: #33925d;
-  --ifm-color-primary-lighter: #359962;
-  --ifm-color-primary-lightest: #3cad6e;
-  --ifm-code-font-size: 95%;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.1);
+  --ifm-color-primary: #ab3b0d;
+  --ifm-color-primary-dark: #99350c;
+  --ifm-color-primary-darker: #90320b;
+  --ifm-color-primary-darkest: #772909;
+  --ifm-color-primary-light: #bc410e;
+  --ifm-color-primary-lighter: #c5440f;
+  --ifm-color-primary-lightest: #de4d11;
+  --ifm-font-color-base: #273443;
+  --ifm-heading-color: #182531;
+  --ifm-menu-color-active: var(--ifm-color-primary);
+  --ifm-menu-color-background-active: #fff1ea;
+  --ifm-menu-link-padding-vertical: 0.5rem;
+  --ifm-navbar-shadow: 0 1px 0 #e4e9ed;
+  --ifm-table-border-color: #dce2e7;
+  --ifm-table-stripe-background: #f7f9fa;
+  --ifm-code-font-size: 90%;
+  --docusaurus-highlighted-code-line-bg: rgba(255, 107, 53, 0.12);
 }
 
-/* For readability concerns, you should choose a lighter palette in dark mode. */
-[data-theme="dark"] {
-  --ifm-color-primary: #25c2a0;
-  --ifm-color-primary-dark: #21af90;
-  --ifm-color-primary-darker: #1fa588;
-  --ifm-color-primary-darkest: #1a8870;
-  --ifm-color-primary-light: #29d5b0;
-  --ifm-color-primary-lighter: #32d8b4;
-  --ifm-color-primary-lightest: #4fddbf;
-  --docusaurus-highlighted-code-line-bg: rgba(0, 0, 0, 0.3);
+.markdown > header h1,
+.markdown h1:first-child {
+  font-size: clamp(2rem, 4vw, 2.65rem);
+  letter-spacing: -0.035em;
+}
+
+.markdown h2 {
+  font-size: 1.55rem;
+  letter-spacing: -0.02em;
+}
+
+.markdown table {
+  font-size: 0.95rem;
+  text-align: left;
+}
+
+.markdown td,
+.markdown th {
+  padding: 0.65rem 0.85rem;
+  vertical-align: top;
+}
+
+.markdown :is(p, li, td) code {
+  overflow-wrap: anywhere;
+}
+
+.markdown table th {
+  background: #edf2f5;
+  text-align: left;
+}
+
+@media (max-width: 576px) {
+  .markdown td,
+  .markdown th {
+    padding: 0.5rem;
+  }
+
+  .markdown table {
+    line-height: 1.5;
+  }
 }
