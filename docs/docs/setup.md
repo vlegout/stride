@@ -1,10 +1,19 @@
 # Local setup
 
-Run these commands from the repository root. To work on the documentation alone, skip to [Preview the docs](#preview-the-docs).
+Run these commands from the repository root. To work on the documentation alone, [set up Node.js and npm](#set-up-nodejs-and-npm), then skip to [Preview the docs](#preview-the-docs).
+
+## Set up Node.js and npm
+
+The app and docs use the Node.js version in `.nvmrc` and the npm version in each `package.json`. With nvm, run the following from the repository root. The npm install applies to the selected Node.js version.
+
+```sh
+nvm install
+npm install --global "$(node -p 'require("./package.json").packageManager')"
+```
 
 ## Install the application
 
-Use Node.js 24 with npm, uv, Python 3.15, Rust 1.99 or later and PostgreSQL with the libpq development files. The repository pins Node in `.nvmrc` and Python in `api/.python-version`.
+You also need uv, Python 3.15, Rust 1.99 or later and PostgreSQL with the libpq development files. The repository pins Python in `api/.python-version`.
 
 ```sh
 npm ci

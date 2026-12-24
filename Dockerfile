@@ -1,4 +1,4 @@
-FROM node:26-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 
 WORKDIR /app
 
@@ -7,7 +7,7 @@ ARG VITE_GOOGLE_CLIENT_ID
 ARG VITE_MAPBOX_TOKEN
 
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm install --global "$(node -p 'require("./package.json").packageManager')" && npm ci
 
 COPY . .
 RUN npm run build
