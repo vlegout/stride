@@ -1,6 +1,7 @@
 {
   "name": "stride",
   "private": true,
+  "packageManager": "npm@12.2.3",
   "version": "0.0.0",
   "type": "module",
   "scripts": {
