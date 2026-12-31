@@ -4,10 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    paths:
-      - 'api/**'
-      - '.pre-commit-config.yaml'
-      - '.github/workflows/python.yaml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -17,7 +13,33 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+      - id: filter
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          paths=(
+            ':(glob)api/**'
+            ':(glob).pre-commit-config.yaml'
+            ':(glob).github/workflows/python.yaml'
+          )
+          run=true
+          if [ "$EVENT_NAME" = pull_request ]; then
+            files=$(git diff --name-only --no-renames HEAD^1 HEAD -- "${paths[@]}")
+            [ -n "$files" ] || run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   ruff:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -31,6 +53,8 @@ jobs:
       - run: ruff check
 
   typing:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -47,6 +71,8 @@ jobs:
       - run: uv run --project api mypy ./api
 
   pre-commit:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -62,6 +88,8 @@ jobs:
       - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
 
   test:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -102,6 +130,16 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           flags: api
+
+  python-ok:
+    runs-on: ubuntu-latest
+    needs: [changes, ruff, typing, pre-commit, test]
+    if: always()
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: '[ "$CHANGES" = success ] && [ "$FAILED" = false ]'
 
   docker:
     runs-on: ubuntu-latest
